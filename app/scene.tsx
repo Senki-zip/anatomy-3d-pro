@@ -243,7 +243,7 @@ export default function AnatomyScene({
     // 3D Landmark pins & active beacon
     const lmPinGroup = new T.Group();
     scene.add(lmPinGroup);
-    const pinGeo = new T.SphereGeometry(0.0055, 14, 14);
+    const pinGeo = new T.SphereGeometry(0.0038, 14, 14);
     const pinMeshes: {mesh: T.Mesh; lm: LandmarkItem}[] = [];
 
     const activeBeaconGroup = new T.Group();
@@ -794,10 +794,10 @@ export default function AnatomyScene({
 
       for (const lm of toRender) {
         const col = LANDMARK_CATEGORY_META[lm.category]?.color ?? '#e11d48';
-        const mat = new T.MeshBasicMaterial({color: col, depthTest: lm.curated ? false : true});
+        const mat = new T.MeshBasicMaterial({color: col, depthTest: lm.curated ? false : true, clippingPlanes: lm.curated ? [] : activeClipPlanes});
         const m = new T.Mesh(pinGeo, mat);
         m.position.set(lm.pos[0], lm.pos[1], lm.pos[2]);
-        const sc = lm.curated || lm.category === 'custom' ? 1.15 : 0.72;
+        const sc = lm.curated || lm.category === 'custom' ? 1.18 : 0.62;
         m.scale.setScalar(sc);
         m.renderOrder = lm.curated ? 20 : 12;
         lmPinGroup.add(m);
@@ -839,6 +839,7 @@ export default function AnatomyScene({
         activeClipPlanes = nextPlanes;
         clipActiveUniform.value = nextPlanes.length > 0 ? 1 : 0;
         for (const m of materials) m.clippingPlanes = nextPlanes;
+        for (const p of pinMeshes) { if (!p.lm.curated) (p.mesh.material as T.MeshBasicMaterial).clippingPlanes = nextPlanes; }
         dirty = true;
       }
 
