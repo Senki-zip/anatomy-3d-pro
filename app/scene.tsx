@@ -866,18 +866,43 @@ export default function AnatomyScene({
         dirty = true;
       }
 
-      // Sync supplemental Z-Anatomy meshes visibility & selection highlight
+      // Sync supplemental Z-Anatomy meshes with BOTH supplementGroups AND left-panel system visibility / ghost state!
       const supGroups = s.supplementGroups ?? ['pharynx', 'peripheral_nerve', 'ligament'];
-      const supKey = `${supGroups.join(',')}|${s.selectedSupplementId ?? ''}|${(s.hiddenParts ?? []).join(',')}|${s.isolate}|${amount > 0.05}|${supMeshes.size}`;
+      const supKey = `${supGroups.join(',')}|${s.visible.join(',')}|${(s.ghostSystems ?? []).join(',')}|${!!s.xrayOthers}|${s.selected.length > 0}|${s.selectedLandmarkId ?? ''}|${s.selectedSupplementId ?? ''}|${(s.hiddenParts ?? []).join(',')}|${s.isolate}|${amount > 0.05}|${supMeshes.size}`;
       if (supKey !== lastSupKey && lmDataRef.current) {
         const hiddenSet = new Set(s.hiddenParts ?? []);
+        const visSet = new Set(s.visible);
+        const ghostSet = new Set(s.ghostSystems ?? []);
         const groupSet = new Set(supGroups);
         const byId = new Map(lmDataRef.current.supplements.map(x => [x.id, x]));
+        const hasOtherSelection = s.selected.length > 0 || !!s.selectedLandmarkId || !!s.selectedSupplementId;
+
+        const groupSystemVisible = (g: string | undefined) => {
+          if (g === 'peripheral_nerve') return visSet.has('nervous');
+          if (g === 'ligament') return visSet.has('connective');
+          if (g === 'pharynx') return visSet.has('digestive') || visSet.has('respiratory');
+          return visSet.size > 0;
+        };
+        const groupSystemGhosted = (g: string | undefined) => {
+          if (g === 'peripheral_nerve') return ghostSet.has('nervous');
+          if (g === 'ligament') return ghostSet.has('connective');
+          if (g === 'pharynx') return ghostSet.has('digestive') || ghostSet.has('respiratory');
+          return false;
+        };
+
         supMeshes.forEach(({mesh, baseColor, mat}, supId) => {
           const meta = byId.get(supId);
           const isSel = s.selectedSupplementId === supId;
-          const allowed = !hiddenSet.has(supId) && amount <= 0.05 && (isSel || (!s.isolate && (!meta || groupSet.has(meta.group))));
+          const sysOn = groupSystemVisible(meta?.group);
+          const allowed =
+            !hiddenSet.has(supId) &&
+            amount <= 0.05 &&
+            (isSel || (!s.isolate && sysOn && (!meta || groupSet.has(meta.group))));
           mesh.visible = allowed;
+          const isGhosted = !isSel && (groupSystemGhosted(meta?.group) || (!!s.xrayOthers && hasOtherSelection));
+          mat.transparent = isGhosted;
+          mat.opacity = isGhosted ? 0.18 : 1.0;
+          mat.depthWrite = !isGhosted;
           if (isSel) {
             mat.color.set('#2ec4bc');
             mat.emissive.set('#146c66');
@@ -887,6 +912,7 @@ export default function AnatomyScene({
             mat.emissive.set('#000000');
             mat.emissiveIntensity = 0;
           }
+          mat.needsUpdate = true;
         });
         lastSupKey = supKey;
         dirty = true;
