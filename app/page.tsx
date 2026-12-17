@@ -1320,6 +1320,55 @@ export default function Home() {
                 );
               })}
             </div>
+            <div className="clip-slab-box">
+              <div className="clip-axis-head">
+                <div>
+                  <strong>清晰断面（剔除空心内壁杂乱交错）</strong>
+                  <span>保留 3mm 断面彩边轮廓，隐藏深处空心壳体内壁</span>
+                </div>
+                <Switch
+                  checked={clip.cleanCut !== false}
+                  onCheckedChange={checked =>
+                    setState(s => ({...s, clipping: {...(s.clipping ?? DEFAULT_CLIPPING), cleanCut: checked}}))
+                  }
+                  aria-label="清晰断面模式"
+                />
+              </div>
+            </div>
+
+            <div className={`clip-slab-box ${clip.slabMode ? 'enabled' : ''}`}>
+              <div className="clip-axis-head">
+                <div>
+                  <strong>薄层断层切片（CT / MRI 模式）</strong>
+                  <span>仅保留切面后方薄层，彻底消除深层器官重叠干扰</span>
+                </div>
+                <Switch
+                  checked={!!clip.slabMode}
+                  onCheckedChange={checked =>
+                    setState(s => ({...s, clipping: {...(s.clipping ?? DEFAULT_CLIPPING), slabMode: checked}}))
+                  }
+                  aria-label="启用薄层断层切片模式"
+                />
+              </div>
+              {clip.slabMode && (
+                <div className="clip-slider-row">
+                  <Slider
+                    min={6}
+                    max={80}
+                    step={2}
+                    value={[clip.slabMm ?? 24]}
+                    onValueChange={v =>
+                      setState(s => ({
+                        ...s,
+                        clipping: {...(s.clipping ?? DEFAULT_CLIPPING), slabMm: Array.isArray(v) ? v[0] : v},
+                      }))
+                    }
+                  />
+                  <span className="small-number clip-readout">厚 {clip.slabMm ?? 24}mm</span>
+                </div>
+              )}
+            </div>
+
             <div className="panel-foot">
               <span>已激活 {activeClipCount} 个剖切面</span>
               <Button

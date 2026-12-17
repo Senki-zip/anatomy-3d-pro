@@ -221,8 +221,15 @@ export default function AnatomyScene({
     const sagPlane = new T.Plane(new T.Vector3(-1, 0, 0), 10);
     const corPlane = new T.Plane(new T.Vector3(0, 0, -1), 10);
     const traPlane = new T.Plane(new T.Vector3(0, -1, 0), 10);
+    const sagBackPlane = new T.Plane(new T.Vector3(1, 0, 0), 10);
+    const corBackPlane = new T.Plane(new T.Vector3(0, 0, 1), 10);
+    const traBackPlane = new T.Plane(new T.Vector3(0, 1, 0), 10);
     let activeClipPlanes: T.Plane[] = [];
     const clipActiveUniform = {value: 0};
+    const cleanCutUniform = {value: 1};
+    const clipPlane0Uniform = {value: new T.Vector4(0, 0, 0, 100)};
+    const clipPlane1Uniform = {value: new T.Vector4(0, 0, 0, 100)};
+    const clipPlane2Uniform = {value: new T.Vector4(0, 0, 0, 100)};
 
     // Subtle 3D coordinate-axis gizmo shown at the active target clipping origin
     const clipOriginAxes = new T.AxesHelper(0.045);
@@ -339,6 +346,7 @@ export default function AnatomyScene({
 
     const materialFor = (system: SystemId) => {
       const profile = PBR_PROFILES[system] ?? PBR_PROFILES.connective;
+      const sysOrder = Math.max(0, SYSTEMS.findIndex(s => s.id === system));
       const m = new T.MeshPhysicalMaterial({
         color: SYSTEMS.find(s => s.id === system)?.color ?? '#aebbb8',
         metalness: profile.metalness,
@@ -349,15 +357,22 @@ export default function AnatomyScene({
         transparent: system === 'integumentary',
         opacity: system === 'integumentary' ? 0.11 : 1,
         depthWrite: system !== 'integumentary',
+        polygonOffset: system !== 'integumentary',
+        polygonOffsetFactor: sysOrder * 0.06,
+        polygonOffsetUnits: sysOrder * 0.35,
       });
       m.onBeforeCompile = shader => {
         shader.uniforms.partState = {value: partTexture};
         shader.uniforms.selectionState = {value: selectionTexture};
         shader.uniforms.stateWidth = {value: width};
         shader.uniforms.clipActive = clipActiveUniform;
+        shader.uniforms.cleanCut = cleanCutUniform;
+        shader.uniforms.clipPlane0 = clipPlane0Uniform;
+        shader.uniforms.clipPlane1 = clipPlane1Uniform;
+        shader.uniforms.clipPlane2 = clipPlane2Uniform;
 
         shader.vertexShader =
-          'attribute float partIndex; uniform sampler2D partState; uniform sampler2D selectionState; uniform float stateWidth; varying float partVisible; varying vec4 partHighlight;\n' +
+          'attribute float partIndex; uniform sampler2D partState; uniform sampler2D selectionState; uniform float stateWidth; varying float partVisible; varying vec4 partHighlight; varying vec3 vClipWorldPos;\n' +
           shader.vertexShader;
         shader.vertexShader = shader.vertexShader.replace(
           '#include <begin_vertex>',
@@ -366,11 +381,12 @@ export default function AnatomyScene({
           vec4 state = texture2D(partState, stateUv);
           transformed += state.xyz;
           partVisible = state.w;
-          partHighlight = texture2D(selectionState, stateUv);`,
+          partHighlight = texture2D(selectionState, stateUv);
+          vClipWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
         );
 
         shader.fragmentShader =
-          'uniform float clipActive; varying float partVisible; varying vec4 partHighlight;\n' +
+          'uniform float clipActive; uniform float cleanCut; uniform vec4 clipPlane0; uniform vec4 clipPlane1; uniform vec4 clipPlane2; varying float partVisible; varying vec4 partHighlight; varying vec3 vClipWorldPos;\n' +
           BAYER_GLSL +
           shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -382,8 +398,25 @@ export default function AnatomyScene({
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          if (clipActive > 0.5 && !gl_FrontFacing) {
-            diffuseColor.rgb = mix(diffuseColor.rgb * 0.56, vec3(0.46, 0.19, 0.17), 0.38);
+          if (clipActive > 0.5) {
+            float d0 = dot(vClipWorldPos, clipPlane0.xyz) + clipPlane0.w;
+            float d1 = dot(vClipWorldPos, clipPlane1.xyz) + clipPlane1.w;
+            float d2 = dot(vClipWorldPos, clipPlane2.xyz) + clipPlane2.w;
+            float dMin = min(d0, min(d1, d2));
+            if (dMin < 0.0028) {
+              // Crisp 2.8mm textbook-style colored cut-edge contour so every organ boundary stands out clearly
+              diffuseColor.rgb = mix(diffuseColor.rgb * 1.38 + vec3(0.12), vec3(1.0, 0.98, 0.93), 0.26);
+            } else if (dMin < 0.0040 && !gl_FrontFacing) {
+              // Subtle dark inner border right inside the bright rim for crisp boundary separation
+              diffuseColor.rgb *= 0.28;
+            } else if (!gl_FrontFacing) {
+              if (cleanCut > 0.5) {
+                discard;
+              } else {
+                float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+                diffuseColor.rgb = mix(vec3(luma), diffuseColor.rgb, 0.28) * 0.32;
+              }
+            }
           }
           if (partVisible > 1.5) {
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.78, 0.86), 0.52);
@@ -829,11 +862,18 @@ export default function AnatomyScene({
       const dt = Math.min(clock.getDelta(), 0.05);
       const s = latest.current;
 
-      // Update active clipping planes (target-anchored origin in mm, or global whole-body 0..1)
+      // Update active clipping planes (target-anchored mm, optional CT-style Slab back-planes, and contour uniforms)
       if (lastState?.clipping !== s.clipping) {
         const nextPlanes: T.Plane[] = [];
         const clip = s.clipping;
         const org = clip?.origin ?? null;
+        const slabOn = !!clip?.slabMode;
+        const slabM = Math.max(0.005, (clip?.slabMm ?? 24) / 1000);
+
+        clipPlane0Uniform.value.set(0, 0, 0, 100);
+        clipPlane1Uniform.value.set(0, 0, 0, 100);
+        clipPlane2Uniform.value.set(0, 0, 0, 100);
+
         if (clip?.sagittal.enabled) {
           const x = org
             ? org[0] + (clip.sagittal.offsetMm ?? 0) / 1000
@@ -841,6 +881,12 @@ export default function AnatomyScene({
           sagPlane.normal.set(clip.sagittal.flip ? 1 : -1, 0, 0);
           sagPlane.constant = clip.sagittal.flip ? -x : x;
           nextPlanes.push(sagPlane);
+          clipPlane0Uniform.value.set(sagPlane.normal.x, sagPlane.normal.y, sagPlane.normal.z, sagPlane.constant);
+          if (slabOn) {
+            sagBackPlane.normal.copy(sagPlane.normal).negate();
+            sagBackPlane.constant = -sagPlane.constant + slabM;
+            nextPlanes.push(sagBackPlane);
+          }
         }
         if (clip?.coronal.enabled) {
           const z = org
@@ -849,6 +895,12 @@ export default function AnatomyScene({
           corPlane.normal.set(0, 0, clip.coronal.flip ? 1 : -1);
           corPlane.constant = clip.coronal.flip ? -z : z;
           nextPlanes.push(corPlane);
+          clipPlane1Uniform.value.set(corPlane.normal.x, corPlane.normal.y, corPlane.normal.z, corPlane.constant);
+          if (slabOn) {
+            corBackPlane.normal.copy(corPlane.normal).negate();
+            corBackPlane.constant = -corPlane.constant + slabM;
+            nextPlanes.push(corBackPlane);
+          }
         }
         if (clip?.transverse.enabled) {
           const y = org
@@ -857,6 +909,12 @@ export default function AnatomyScene({
           traPlane.normal.set(0, clip.transverse.flip ? 1 : -1, 0);
           traPlane.constant = clip.transverse.flip ? -y : y;
           nextPlanes.push(traPlane);
+          clipPlane2Uniform.value.set(traPlane.normal.x, traPlane.normal.y, traPlane.normal.z, traPlane.constant);
+          if (slabOn) {
+            traBackPlane.normal.copy(traPlane.normal).negate();
+            traBackPlane.constant = -traPlane.constant + slabM;
+            nextPlanes.push(traBackPlane);
+          }
         }
         if (org && nextPlanes.length > 0 && amount <= 0.05) {
           clipOriginAxes.position.set(org[0], org[1], org[2]);
@@ -866,6 +924,7 @@ export default function AnatomyScene({
         }
         activeClipPlanes = nextPlanes;
         clipActiveUniform.value = nextPlanes.length > 0 ? 1 : 0;
+        cleanCutUniform.value = clip?.cleanCut === false ? 0 : 1;
         for (const m of materials) m.clippingPlanes = nextPlanes;
         for (const p of pinMeshes) { if (!p.lm.curated) (p.mesh.material as T.MeshBasicMaterial).clippingPlanes = nextPlanes; }
         dirty = true;

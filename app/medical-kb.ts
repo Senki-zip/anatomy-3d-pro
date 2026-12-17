@@ -62,6 +62,12 @@ export interface ClippingState {
   originLabel?: string;
   /** Fine slider half-span in mm around origin (default 120mm) */
   spanMm?: number;
+  /** CT/MRI thin cross-section slab mode */
+  slabMode?: boolean;
+  /** Slab thickness in mm (default 24mm) */
+  slabMm?: number;
+  /** Suppress messy hollow interior back-faces behind cut edge (default true) */
+  cleanCut?: boolean;
   sagittal: ClipAxisState;
   coronal: ClipAxisState;
   transverse: ClipAxisState;
@@ -71,6 +77,9 @@ export const DEFAULT_CLIPPING: ClippingState = {
   origin: null,
   originLabel: '',
   spanMm: 120,
+  slabMode: false,
+  slabMm: 24,
+  cleanCut: true,
   sagittal: {enabled: false, pos: 0.5, offsetMm: 0, flip: false},
   coronal: {enabled: false, pos: 0.5, offsetMm: 0, flip: false},
   transverse: {enabled: false, pos: 0.5, offsetMm: 0, flip: false},
