@@ -14,6 +14,7 @@ import {
   Focus,
   Info,
   Layers3,
+  Mail,
   MapPin,
   Network,
   Pause,
@@ -1599,16 +1600,21 @@ export default function Home() {
         <span>
           快捷键：`/` 检索 · `L` 地标 · `C` 剖切 · `P` 剥离 · `X` 幽灵
         </span>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            setDetails(false);
-            setPanel(null);
-            setAbout(true);
-          }}
-        >
-          来源与致谢 <ArrowUpRight size={12} />
-        </Button>
+        <div className="footer-links">
+          <a className="feedback-link" href="mailto:senki.z1p@foxmail.com" title="发送问题反馈或结构补充建议">
+            <Mail size={12} /> 反馈：senki.z1p@foxmail.com
+          </a>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setDetails(false);
+              setPanel(null);
+              setAbout(true);
+            }}
+          >
+            来源与致谢 <ArrowUpRight size={12} />
+          </Button>
+        </div>
       </footer>
 
       {progress < 100 && !error && (
@@ -2059,6 +2065,13 @@ export default function Home() {
               <br />• 2,234 个 BodyParts3D 主网格 + 31 个 Z-Anatomy 补充实体（鼻咽/咽鼓管/扁桃体/四肢周围神经/膝关节韧带与半月板）
               <br />• {allLandmarks.length} 个 3D 解剖地标与隐窝（含咽隐窝、梨状隐窝、肝肾隐窝、破裂孔等带自动剖切引导）
               <br />• 内置 3D 标点校准模式，可随时补充与导出自定义解剖结构
+            </p>
+            <h3>问题反馈与建议</h3>
+            <p>
+              如发现解剖标注偏差、缺失结构或有改进建议，欢迎发邮件联系：
+              <a className="published-site-link" href="mailto:senki.z1p@foxmail.com">
+                senki.z1p@foxmail.com
+              </a>
             </p>
             <h3>开源数据与署名致谢</h3>
             <p>
