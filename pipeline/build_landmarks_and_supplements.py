@@ -12,6 +12,9 @@ from pathlib import Path
 import numpy as np
 import bpy
 from mathutils import Vector, Matrix
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from extra_supplements_data import EXTRA_SUPPLEMENTAL_SPECS, build_extra_curated_landmarks
 
 BASE = Path("/home/huangtao/Desktop/huangchengqi/Anatomy")
 BLEND = BASE / "assets/raw/z-anatomy/extracted/Z-Anatomy/Startup.blend"
@@ -264,6 +267,64 @@ def main():
             w = min(1.0, (p[1] - 1.40) / 0.08)
             p = p + head_shift * w
         return p
+
+    def za_world_box(obj):
+        pts = [obj.matrix_world @ Vector(v) for v in obj.bound_box]
+        arr = np.array([[c.x, c.z, -c.y] for c in pts], dtype=float)
+        return arr.min(axis=0), arr.max(axis=0)
+
+    def fit_region_affine(pairs, sym_x=True):
+        zs, bs = [], []
+        for zname, bname in pairs:
+            obj = bpy.data.objects.get(zname)
+            bb = bp_part_box(bname)
+            if obj is None or bb is None:
+                continue
+            zb0, zb1 = za_world_box(obj)
+            zs.extend([zb0, zb1, (zb0 + zb1) / 2.0])
+            bs.extend([bb[0], bb[1], bb[2]])
+        za_a, bp_a = np.array(zs), np.array(bs)
+        sc, off = np.zeros(3), np.zeros(3)
+        for ax in range(3):
+            A = np.vstack([za_a[:, ax], np.ones(len(za_a))]).T
+            sc[ax], off[ax] = np.linalg.lstsq(A, bp_a[:, ax], rcond=None)[0]
+        if sym_x:
+            off[0] = 0.0
+        # Measure residual
+        pred = za_a * sc + off
+        err_mm = np.linalg.norm((pred - bp_a) * 1000.0, axis=1)
+        return sc, off, float(np.median(err_mm)), float(np.max(err_mm))
+
+    head_sc, head_off, head_med, head_max = fit_region_affine([
+        ("Frontal bone", "frontal bone"),
+        ("Mandible", "mandible"),
+        ("Sphenoid bone", "sphenoid bone"),
+        ("Occipital bone", "occipital bone"),
+        ("Zygomatic bone.l", "left zygomatic bone"),
+        ("Zygomatic bone.r", "right zygomatic bone"),
+        ("Temporal bone.l", "left temporal bone"),
+        ("Temporal bone.r", "right temporal bone"),
+    ], sym_x=True)
+    pelvis_sc, pelvis_off, pelv_med, pelv_max = fit_region_affine([
+        ("Hip bone.l", "left hip bone"),
+        ("Hip bone.r", "right hip bone"),
+    ], sym_x=True)
+    abd_sc, abd_off, abd_med, abd_max = fit_region_affine([
+        ("External abdominal oblique muscle.l", "left external oblique"),
+        ("External abdominal oblique muscle.r", "right external oblique"),
+    ], sym_x=True)
+    print(f"Regional head affine:   sc={head_sc.round(4).tolist()} off={head_off.round(4).tolist()} err_mm(med={head_med:.2f}, max={head_max:.2f})")
+    print(f"Regional pelvis affine: sc={pelvis_sc.round(4).tolist()} off={pelvis_off.round(4).tolist()} err_mm(med={pelv_med:.2f}, max={pelv_max:.2f})")
+    print(f"Regional abd affine:    sc={abd_sc.round(4).tolist()} off={abd_off.round(4).tolist()} err_mm(med={abd_med:.2f}, max={abd_max:.2f})")
+
+    def za_to_bp_region(p_yup: np.ndarray, region: str) -> np.ndarray:
+        if region == "head":
+            return p_yup * head_sc + head_off
+        if region == "pelvis":
+            return p_yup * pelvis_sc + pelvis_off
+        if region == "abdomen":
+            return p_yup * abd_sc + abd_off
+        return za_to_bp(p_yup)
 
     # Index TA2.csv
     ta2_map = {}
@@ -722,6 +783,8 @@ def main():
         },
     ]
 
+    curated_landmarks.extend(build_extra_curated_landmarks(bp_part_box, lambda kw: (find_fma([kw]) or [None])[0]))
+
     # 1. Extract all 786 Z-Anatomy .t 3D landmarks into calibrated BodyParts3D space
     za_landmarks = []
     seen_norm = {norm(lm["en"]) for lm in curated_landmarks}
@@ -764,14 +827,35 @@ def main():
     supplemental_meta = []
     export_objs = []
 
-    for zname, zh_n, en_n, ta2_id, lat_n, group_id, color_hex, desc in SUPPLEMENTAL_SPECS:
-        src = bpy.data.objects.get(zname)
-        if src is None:
+    def infer_orig_sys(grp):
+        if grp == "peripheral_nerve": return "nervous"
+        if grp == "ligament": return "connective"
+        return "respiratory"
+
+    all_sup_specs = [
+        (zname, zh_n, en_n, ta2_id, lat_n, group_id, infer_orig_sys(group_id), "global", color_hex, desc)
+        for (zname, zh_n, en_n, ta2_id, lat_n, group_id, color_hex, desc) in SUPPLEMENTAL_SPECS
+    ] + list(EXTRA_SUPPLEMENTAL_SPECS)
+
+    def find_blend_obj(zname):
+        o = bpy.data.objects.get(zname)
+        if o is not None:
+            return o
+        # Fallback for Z-Anatomy parenthesized names like "(Proximal deep inguinal node).l"
+        if zname.endswith((".l", ".r")):
+            alt = f"({zname[:-2]}){zname[-2:]}"
+            o = bpy.data.objects.get(alt)
+            if o is not None:
+                return o
+        return bpy.data.objects.get(f"({zname})")
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    for zname, zh_n, en_n, ta2_id, lat_n, group_id, sys_id, region_id, color_hex, desc in all_sup_specs:
+        src_obj = find_blend_obj(zname)
+        if src_obj is None:
             print(f"  [SKIP] Not found in Startup.blend: {zname}")
             continue
-        # Evaluate mesh (handles both MESH and beveled CURVE objects cleanly!)
-        depsgraph = bpy.context.evaluated_depsgraph_get()
-        eval_obj = src.evaluated_get(depsgraph)
+        eval_obj = src_obj.evaluated_get(depsgraph)
         try:
             temp_mesh = bpy.data.meshes.new_from_object(eval_obj)
         except Exception as e:
@@ -779,17 +863,15 @@ def main():
             continue
         if len(temp_mesh.vertices) == 0 or len(temp_mesh.polygons) == 0:
             bpy.data.meshes.remove(temp_mesh)
+            print(f"  [SKIP] Empty mesh after eval: {zname}")
             continue
 
-        # Transform every vertex directly from Blender world space -> aligned BodyParts3D space -> Blender Z-up for glTF export
-        # Note: Blender glTF exporter maps Blender (x, y, z) -> glTF Y-up (x, z, -y) automatically!
-        # So to land at exact BodyParts3D Three.js coord (bx, by, bz), we set Blender local vertex to (bx, -bz, by)!
-        mat_w = src.matrix_world
+        mat_w = src_obj.matrix_world
         pts_bp = []
         for v in temp_mesh.vertices:
             w = mat_w @ v.co
             p_yup = np.array([w.x, w.z, -w.y], dtype=float)
-            p_bp = za_to_bp(p_yup)
+            p_bp = za_to_bp_region(p_yup, region_id)
             pts_bp.append(p_bp)
             v.co = Vector((p_bp[0], -p_bp[2], p_bp[1]))
         temp_mesh.update()
@@ -802,12 +884,12 @@ def main():
         new_obj = bpy.data.objects.new(safe_id, temp_mesh)
         export_col.objects.link(new_obj)
 
-        # Light decimate if very dense (> 12,000 tris) to keep web GLB super fast
-        if len(temp_mesh.polygons) > 12000:
+        # Smart decimation to keep web GLB crisp yet compact (~4-6 MB total for 200+ structures)
+        poly_cap = 1200 if sys_id in ("arterial", "venous", "nervous", "lymphatic") else (3000 if group_id != "pharynx" else 6000)
+        if len(temp_mesh.polygons) > poly_cap:
             mod = new_obj.modifiers.new("Decimate", "DECIMATE")
-            mod.ratio = 10000.0 / len(temp_mesh.polygons)
+            mod.ratio = max(0.08, (poly_cap * 0.85) / len(temp_mesh.polygons))
 
-        # Assign clean material with base color
         mat = bpy.data.materials.new(name=f"mat_{safe_id}")
         mat.use_nodes = True
         bsdf = mat.node_tree.nodes.get("Principled BSDF")
@@ -828,6 +910,7 @@ def main():
             "la": lat_n,
             "ta2": ta2_id,
             "group": group_id,
+            "system": sys_id,
             "color": color_hex,
             "description": desc,
             "bounds": [bmin.round(4).tolist(), bmax.round(4).tolist()],
