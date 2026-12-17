@@ -1,4 +1,4 @@
-export type SystemId = 'skeletal'|'muscular'|'arterial'|'venous'|'nervous'|'digestive'|'respiratory'|'urinary'|'reproductive'|'lymphatic'|'endocrine'|'integumentary'|'connective'|'sensory'|'cardiac'|'brain'|'pregnancy'|'donor-muscle'|'borrowed';
+export type SystemId = 'skeletal'|'muscular'|'arterial'|'venous'|'nervous'|'digestive'|'respiratory'|'urinary'|'reproductive'|'lymphatic'|'endocrine'|'integumentary'|'connective'|'sensory'|'cardiac'|'mammary'|'brain'|'pregnancy'|'donor-muscle'|'borrowed';
 export type Sex = 'male'|'female';
 export const SYSTEMS: {id:SystemId;name:string;color:string;description:string}[] = [
  {id:'skeletal',name:'骨骼',color:'#e2d9ba',description:'骨骼构成人体的支撑框架，保护内脏，并为肌肉提供附着点。骨组织还储存矿物质并参与血细胞生成。'},
@@ -16,6 +16,7 @@ export const SYSTEMS: {id:SystemId;name:string;color:string;description:string}[
  {id:'reproductive',name:'生殖系统',color:'#bda098',description:'此处展示的男性生殖结构参与精子的生成、成熟与输送，并参与性激素的产生。'},
  {id:'integumentary',name:'体表',color:'#ba9b7d',description:'体表为外部解剖结构提供参照。皮肤及其附属器构成保护屏障，并参与感觉和体温调节。'},
  {id:'connective',name:'结缔组织',color:'#aec3bb',description:'软骨、韧带及其他结缔组织负责支撑、连接和分隔各结构，并参与关节稳定和机械负荷分配。'},
+ {id:'mammary',name:'乳腺系统',color:'#d99ca6',description:'包含双侧乳腺叶、主输乳管、输乳窦、Cooper 悬韧带、乳晕与乳头等精细解剖结构。'},
  {id:'brain',name:'脑区细分',color:'#b3a8c6',description:'成年女性 HuBMAP 参考模型将大脑细分为 283 个独立可选的脑区与核团结构。'},
  {id:'pregnancy',name:'妊娠参考',color:'#c8a6ae',description:'胎盘（底蜕膜板/绒毛膜板/血管）、羊膜与脐带（两动一静）属妊娠参考图层，默认关闭可一键开启。'},
  {id:'donor-muscle',name:'下肢肌群',color:'#a8776e',description:'源自 Visible Human 女性参考的髋部、大腿与小腿骨骼肌群，已配准贴合当前女性骨骼。'},
@@ -53,7 +54,7 @@ export interface SceneState {
   pinMode?: boolean;
 }
 export const DEFAULT_VISIBLE:SystemId[] = ['cardiac','sensory','skeletal','muscular','arterial','venous','nervous','respiratory','digestive','urinary','lymphatic','endocrine','reproductive','connective'];
-export const DEFAULT_VISIBLE_FEMALE:SystemId[] = ['cardiac','sensory','skeletal','borrowed','muscular','donor-muscle','arterial','venous','nervous','brain','respiratory','digestive','urinary','lymphatic','endocrine','reproductive','connective'];
+export const DEFAULT_VISIBLE_FEMALE:SystemId[] = ['cardiac','sensory','skeletal','muscular','arterial','venous','nervous','respiratory','digestive','urinary','lymphatic','endocrine','reproductive','mammary','connective'];
 /** 常用英文检索词仅用于兼容输入，不会在界面中展示。 */
 export const SEARCH_ALIASES:Record<string,string> = {
  heart:'心脏', brain:'脑', liver:'肝脏', stomach:'胃', spleen:'脾', pancreas:'胰腺',

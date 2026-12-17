@@ -744,7 +744,7 @@ export default function Home() {
           </div>
         </div>
         <div className="identity-meta">
-          {sex === 'female' ? '成年女性 · HuBMAP v1.10' : '成年男性 · BodyParts3D + Z-Anatomy'} <span>·</span>{' '}
+          {sex === 'female' ? '成年女性 · 全身满配融合版' : '成年男性 · BodyParts3D + Z-Anatomy'} <span>·</span>{' '}
           {((atlas?.parts.length ?? 0) + (landmarksData?.stats.supplementalMeshes ?? 0)).toLocaleString()} 实体 <span>·</span>{' '}
           {allLandmarks.length.toLocaleString()} 地标
         </div>
@@ -916,7 +916,7 @@ export default function Home() {
           </Button>
           <Button
             variant="ghost"
-            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: sex === 'female' ? ['skeletal', 'borrowed'] : ['skeletal']}))}
+            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: ['skeletal']}))}
           >
             骨骼
           </Button>
@@ -928,7 +928,7 @@ export default function Home() {
                 selected: [],
                 isolate: false,
                 ghostSystems: [],
-                visible: sex === 'female' ? ['skeletal', 'borrowed', 'muscular', 'donor-muscle', 'connective'] : ['skeletal', 'muscular', 'connective'],
+                visible: ['skeletal', 'muscular', 'connective'],
               }))
             }
           >
@@ -942,7 +942,7 @@ export default function Home() {
                 selected: [],
                 isolate: false,
                 ghostSystems: [],
-                visible: sex === 'female' ? ['cardiac', 'arterial', 'venous', 'nervous', 'brain'] : ['cardiac', 'arterial', 'venous', 'nervous'],
+                visible: ['cardiac', 'arterial', 'venous', 'nervous'],
               }))
             }
           >
@@ -957,7 +957,7 @@ export default function Home() {
                   selected: [],
                   isolate: false,
                   ghostSystems: [],
-                  visible: ['reproductive', 'urinary', 'skeletal', 'borrowed'],
+                  visible: ['reproductive', 'mammary', 'urinary', 'skeletal'],
                 }))
               }
             >
@@ -1076,8 +1076,8 @@ export default function Home() {
             </Button>
           </div>
 
-          {/* Supplemental Z-Anatomy Entity Packs (male reference only) */}
-          {sex === 'male' && <div className="sup-section">
+          {/* Supplemental Z-Anatomy Entity Packs */}
+          <div className="sup-section">
             <div className="sup-section-title">Z-Anatomy 缺失实体补充包（31 个 3D 实体）</div>
             <div className="sup-toggles">
               {ALL_SUP_GROUPS.map(g => {
@@ -1095,7 +1095,7 @@ export default function Home() {
                 );
               })}
             </div>
-          </div>}
+          </div>
 
           {/* 3D Pin Display Toggle & Pin Calibrator */}
           <div className="lm-toolbar">
@@ -1375,7 +1375,7 @@ export default function Home() {
           >
             <ComboboxInput
               autoFocus
-              placeholder={sex === 'female' ? "搜 直肠子宫陷凹、子宫、卵巢、输卵管、胎盘、海马、咽隐窝…" : "搜 咽隐窝、梨状隐窝、鼻咽、正中神经、前交叉韧带、femur、TA2:2873…"}
+              placeholder={sex === 'female' ? "搜 直肠子宫陷凹、子宫、卵巢、乳腺叶、咽隐窝、正中神经、胎盘…" : "搜 咽隐窝、梨状隐窝、鼻咽、正中神经、前交叉韧带、femur、TA2:2873…"}
               aria-label="三语搜索解剖结构与地标"
               showTrigger={false}
             />

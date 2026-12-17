@@ -47,6 +47,7 @@ const PBR_PROFILES: Record<SystemId, {roughness: number; metalness: number; clea
   sensory:       {roughness: 0.32, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.18},
   connective:    {roughness: 0.36, metalness: 0.04, clearcoat: 0.30, clearcoatRoughness: 0.28},
   integumentary: {roughness: 0.55, metalness: 0.02, clearcoat: 0.05, clearcoatRoughness: 0.50},
+  mammary:       {roughness: 0.42, metalness: 0.02, clearcoat: 0.22, clearcoatRoughness: 0.32},
   brain:         {roughness: 0.36, metalness: 0.03, clearcoat: 0.40, clearcoatRoughness: 0.24},
   pregnancy:     {roughness: 0.32, metalness: 0.04, clearcoat: 0.48, clearcoatRoughness: 0.20},
   'donor-muscle':{roughness: 0.44, metalness: 0.04, clearcoat: 0.16, clearcoatRoughness: 0.35},
@@ -407,8 +408,7 @@ export default function AnatomyScene({
 
     const mats = new Map(SYSTEMS.map(s => [s.id, materialFor(s.id)]));
 
-    // Load supplemental Z-Anatomy GLB asynchronously (male reference coordinates only)
-    if (atlas.sex !== 'female') {
+    // Load supplemental Z-Anatomy GLB asynchronously (shared calibrated BodyParts3D coordinate space for both Male & Female!)
     const gltfLoader = new GLTFLoader();
     gltfLoader.load(
       resolveModelAssetUrl('/models/supplemental-zanatomy.glb'),
@@ -445,7 +445,6 @@ export default function AnatomyScene({
         // Supplemental GLB optional
       },
     );
-    }
 
     let loaded = 0;
     const loadChunk = async (ci: number) => {

@@ -108,11 +108,11 @@ export function searchUnified(
   if (!raw) {
     const featured: UnifiedSearchItem[] = [];
     if (atlas.sex === 'female') {
-      for (const lid of ['FLM_DOUGLAS_POUCH', 'FLM_UTEROVESICAL_POUCH', 'FLM_WATER_UNDER_BRIDGE', 'FLM_OVARIAN_FOSSA', 'FLM_PHARYNGEAL_RECESS_R']) {
+      for (const lid of ['FLM_DOUGLAS_POUCH', 'FLM_UTEROVESICAL_POUCH', 'FLM_WATER_UNDER_BRIDGE', 'FLM_OVARIAN_FOSSA', 'LM_PHARYNGEAL_RECESS_R']) {
         const lm = allLandmarks.find(x => x.id === lid);
         if (lm) featured.push({kind: 'landmark', id: lm.id, landmark: lm});
       }
-      for (const cid of ['HRA:body_of_uterus', 'HRA:cervix', 'HRA:left_ovary', 'HRA:ampulla_of_uterine_tube_R', 'HRA:cardinal_ligament_of_uterus', 'HRA:umbilical_cord']) {
+      for (const cid of ['HRA:body_of_uterus', 'HRA:cervix', 'HRA:left_ovary', 'HRA:ampulla_of_uterine_tube_R', 'HRA:cardinal_ligament_of_uterus', 'HRA:mammary_lobes_L', 'HRA:umbilical_cord']) {
         const c = atlas.concepts.find(x => x.id === cid || x.id.includes(cid.replace('HRA:', '')));
         if (c && !featured.some(f => f.id === c.id)) featured.push({kind: 'concept', id: c.id, concept: c});
       }
