@@ -178,3 +178,43 @@ h1 .edition{font-family:inherit;font-weight:500;font-size:10px;letter-spacing:.0
  .peel-banner{top:auto;bottom:92px;font-size:11px;padding:6px 10px}
  .clip-panel{right:12px;left:12px;width:auto;top:110px}
 }
+
+/* === 3D Landmarks, Supplements & Pin Calibrator === */
+.landmarks-panel{position:absolute;top:86px;right:30px;bottom:110px;width:352px;max-height:calc(100dvh - 196px);border-radius:8px;padding:14px 16px 12px;z-index:25;display:flex;flex-direction:column;gap:10px}
+.sup-section{border:1px solid #18253614;background:#ffffff96;border-radius:6px;padding:9px 10px;display:flex;flex-direction:column;gap:6px}
+.sup-section-title{font-size:11px;font-weight:600;color:#4f5e6d;letter-spacing:.03em}
+.sup-toggles{display:flex;flex-direction:column;gap:5px}
+.sup-row{display:flex;align-items:center;gap:8px;font-size:12px;color:#22303c}
+.sup-row .sup-label{flex:1}
+.sup-row small{color:#7c8793}
+.sup-row [data-slot=switch]{transform:scale(.78);transform-origin:right center}
+
+.lm-toolbar{display:flex;flex-direction:column;gap:7px}
+.lm-pin-switch{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:#24303c}
+.lm-pin-switch [data-slot=switch]{transform:scale(.82);transform-origin:right center}
+.lm-calibrator-row{display:flex;gap:6px;flex-wrap:wrap}
+
+.lm-chips{display:flex;flex-wrap:wrap;gap:4px}
+.lm-chip{font-size:11px;padding:4px 8px;border-radius:999px;border:1px solid #1825361c;background:#fff;color:#515f6d}
+.lm-chip.active{background:#263b48;color:#fff;border-color:#263b48}
+
+.lm-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:3px;scrollbar-width:thin}
+.lm-item{text-align:left;padding:7px 8px;border-radius:5px;display:flex;align-items:flex-start;gap:8px;border:1px solid transparent}
+.lm-item:hover{background:#1825360a}
+.lm-item.selected{background:#e11d4812;border-color:#e11d4836}
+.lm-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:4px;display:inline-block}
+.lm-item-body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.lm-item-zh{font-size:12.5px;font-weight:500;color:#202c38;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lm-item-en{font-size:11px;color:#72808e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.clip-badge{font-size:10px;padding:1px 5px;border-radius:3px;background:#e11d4818;color:#be123c;font-weight:500}
+.sup-badge{font-size:10px;padding:1px 5px;border-radius:3px;background:#0284c718;color:#0369a1;font-weight:500}
+
+.autoclip-notice{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;font-size:11.5px;padding:8px 10px;border-radius:6px;margin-bottom:12px;line-height:1.4}
+
+.pin-dialog{position:absolute;top:140px;left:50%;transform:translateX(-50%);width:340px;max-width:calc(100vw - 24px);z-index:35;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.pin-coords{font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#047857;background:#ecfdf5;padding:5px 8px;border-radius:4px}
+
+@media(max-width:767px){
+ .landmarks-panel{right:12px;left:12px;width:auto;top:110px;bottom:92px}
+}

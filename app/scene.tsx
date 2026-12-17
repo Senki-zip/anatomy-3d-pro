@@ -2,18 +2,30 @@ import {useEffect, useRef} from 'react';
 import * as T from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {createExplosionLayout} from './explosion-layout';
 import {decodeModelResponse, resolveModelAssetUrl} from './model-download';
 import {PointerTap} from './pointer-tap';
 import {SYSTEMS, type Atlas, type SceneState, type SystemId} from './anatomy';
 import {getPartMeta, type MedicalKB} from './medical-kb';
+import {
+  LANDMARK_CATEGORY_META,
+  type LandmarkItem,
+  type LandmarksDataset,
+  type SupplementalItem,
+} from './landmarks';
 
 interface Props {
   atlas: Atlas;
   kb: MedicalKB | null;
+  landmarksData: LandmarksDataset | null;
+  customLandmarks: LandmarkItem[];
   state: SceneState;
   onSelect: (id: string) => void;
+  onSelectLandmark?: (lm: LandmarkItem) => void;
+  onSelectSupplement?: (sp: SupplementalItem) => void;
+  onPickPoint?: (pos: [number, number, number]) => void;
   onPeel?: (id: string) => void;
   onProgress: (n: number) => void;
   onError: (s: string) => void;
@@ -60,17 +72,40 @@ float bayer4(vec2 p) {
 }
 `;
 
-export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProgress, onError}: Props) {
+export default function AnatomyScene({
+  atlas,
+  kb,
+  landmarksData,
+  customLandmarks,
+  state,
+  onSelect,
+  onSelectLandmark,
+  onSelectSupplement,
+  onPickPoint,
+  onPeel,
+  onProgress,
+  onError,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef(state);
-  const select = useRef(onSelect);
+  const selectRef = useRef(onSelect);
+  const selectLmRef = useRef(onSelectLandmark);
+  const selectSupRef = useRef(onSelectSupplement);
+  const pickPointRef = useRef(onPickPoint);
   const peelRef = useRef(onPeel);
   const kbRef = useRef(kb);
+  const lmDataRef = useRef(landmarksData);
+  const customLmRef = useRef(customLandmarks);
 
   latest.current = state;
-  select.current = onSelect;
+  selectRef.current = onSelect;
+  selectLmRef.current = onSelectLandmark;
+  selectSupRef.current = onSelectSupplement;
+  pickPointRef.current = onPickPoint;
   peelRef.current = onPeel;
   kbRef.current = kb;
+  lmDataRef.current = landmarksData;
+  customLmRef.current = customLandmarks;
 
   useEffect(() => {
     const el = host.current!;
@@ -82,6 +117,8 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
     let lastReset = -1;
     let lastIsolate = '';
     let lastFocus = 0;
+    let lastLmKey = '';
+    let lastSupKey = '';
     let layoutKey = '';
     let amount = 0;
     let lastState: SceneState | null = null;
@@ -105,22 +142,21 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
     el.appendChild(renderer.domElement);
     renderer.domElement.setAttribute(
       'aria-label',
-      '可交互的人体解剖模型。拖动旋转视角，滚轮缩放，点击结构查看详情，剥离模式下点击逐层剥离。',
+      '可交互的人体解剖模型。拖动旋转视角，滚轮缩放，点击结构查看详情。',
     );
 
     const scene = new T.Scene();
-    const camera = new T.PerspectiveCamera(34, 1, 0.005, 100);
+    const camera = new T.PerspectiveCamera(34, 1, 0.004, 100);
     const controls = new OrbitControls(camera, renderer.domElement);
     camera.position.set(1.4, 1.05, 3.6);
     controls.target.set(0, 0.85, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.085;
-    controls.minDistance = 0.06;
+    controls.minDistance = 0.04;
     controls.maxDistance = 40;
     controls.maxPolarAngle = Math.PI * 0.96;
     controls.addEventListener('change', () => { dirty = true; });
 
-    // Studio PMREM + 3-point medical lighting
     const pmrem = new T.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
     const env = pmrem.fromScene(room, 0.04);
@@ -139,7 +175,6 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
     rim.position.set(2.0, 2.2, -3.2);
     scene.add(rim);
 
-    // Pedestal & floor
     const ground = new T.Mesh(new T.CircleGeometry(30, 96), new T.MeshStandardMaterial({color: 0xd4d9de, roughness: 1}));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.019;
@@ -168,7 +203,6 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
     innerRing.position.y = 0.001;
     scene.add(innerRing);
 
-    // Compute overall human body bounds for accurate clipping plane mapping
     const bodyBounds = new T.Box3();
     const bounds = atlas.parts.map(p => {
       const b = new T.Box3(new T.Vector3().fromArray(p.bounds[0]), new T.Vector3().fromArray(p.bounds[1]));
@@ -179,16 +213,12 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
       new T.Vector3().fromArray(p.bounds[0]).add(new T.Vector3().fromArray(p.bounds[1])).multiplyScalar(0.5),
     );
 
-    // Clipping planes (Sagittal X, Coronal Z, Transverse Y)
     const sagPlane = new T.Plane(new T.Vector3(-1, 0, 0), 10);
     const corPlane = new T.Plane(new T.Vector3(0, 0, -1), 10);
     const traPlane = new T.Plane(new T.Vector3(0, -1, 0), 10);
     let activeClipPlanes: T.Plane[] = [];
     const clipActiveUniform = {value: 0};
 
-    // GPU State Textures:
-    // partTexture (Float RGBA): xyz = offset, w = 0 (hidden) | 1 (solid) | 2 (X-Ray ghost)
-    // selectionTexture (Uint8 RGBA): r = primary selected, g = related bone, b = related artery, a = related nerve/muscle
     const width = T.MathUtils.ceilPowerOfTwo(atlas.parts.length);
     const data = new Float32Array(width * 4);
     const partTexture = new T.DataTexture(data, width, 1, T.RGBAFormat, T.FloatType);
@@ -205,7 +235,43 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
     let packingWidth = 1;
     let packingHeight = 1;
 
-    // Exploded view markers
+    // Supplemental Z-Anatomy meshes (Nasopharynx, Auditory tube, Peripheral nerves, ACL/PCL/Menisci)
+    const supGroup = new T.Group();
+    scene.add(supGroup);
+    const supMeshes = new Map<string, {mesh: T.Mesh; baseColor: T.Color; mat: T.MeshPhysicalMaterial}>();
+
+    // 3D Landmark pins & active beacon
+    const lmPinGroup = new T.Group();
+    scene.add(lmPinGroup);
+    const pinGeo = new T.SphereGeometry(0.0055, 14, 14);
+    const pinMeshes: {mesh: T.Mesh; lm: LandmarkItem}[] = [];
+
+    const activeBeaconGroup = new T.Group();
+    activeBeaconGroup.visible = false;
+    scene.add(activeBeaconGroup);
+    const beaconCoreMat = new T.MeshBasicMaterial({color: 0xe11d48, depthTest: false});
+    const beaconCore = new T.Mesh(new T.SphereGeometry(0.0036, 18, 18), beaconCoreMat);
+    beaconCore.renderOrder = 30;
+    const beaconHaloMat = new T.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      side: T.DoubleSide,
+    });
+    const beaconHalo = new T.Mesh(new T.SphereGeometry(1, 24, 24), beaconHaloMat);
+    beaconHalo.renderOrder = 25;
+    const beaconRingMat = new T.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+      depthTest: false,
+      side: T.DoubleSide,
+    });
+    const beaconRing = new T.Mesh(new T.RingGeometry(0.0052, 0.0072, 32), beaconRingMat);
+    beaconRing.renderOrder = 31;
+    activeBeaconGroup.add(beaconHalo, beaconCore, beaconRing);
+
     const markerPositions = new Float32Array(atlas.parts.length * 3);
     const markerGeometry = new T.BufferGeometry();
     markerGeometry.setAttribute('position', new T.BufferAttribute(markerPositions, 3));
@@ -229,7 +295,6 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
     markers.visible = false;
     scene.add(markers);
 
-    // Floating hover tooltip (works in BOTH assembled & exploded modes!)
     const hover = document.createElement('div');
     hover.className = 'part-hover';
     hover.setAttribute('role', 'tooltip');
@@ -328,6 +393,44 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
 
     const mats = new Map(SYSTEMS.map(s => [s.id, materialFor(s.id)]));
 
+    // Load supplemental Z-Anatomy GLB asynchronously
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      resolveModelAssetUrl('/models/supplemental-zanatomy.glb'),
+      gltf => {
+        if (disposed) return;
+        const supList = lmDataRef.current?.supplements ?? [];
+        const byId = new Map(supList.map(s => [s.id, s]));
+        gltf.scene.traverse(obj => {
+          if (!(obj instanceof T.Mesh)) return;
+          const cleanName = obj.name.replace(/\.00\d+$/, '');
+          const meta = byId.get(obj.name) ?? byId.get(cleanName);
+          const hex = meta?.color ?? '#d88a8f';
+          const baseColor = new T.Color(hex);
+          const mat = new T.MeshPhysicalMaterial({
+            color: baseColor.clone(),
+            roughness: 0.34,
+            metalness: 0.04,
+            clearcoat: 0.38,
+            clearcoatRoughness: 0.22,
+            side: T.DoubleSide,
+            clippingPlanes: activeClipPlanes,
+          });
+          obj.material = mat;
+          obj.userData.supId = meta?.id ?? cleanName;
+          materials.push(mat);
+          supMeshes.set(obj.userData.supId, {mesh: obj, baseColor, mat});
+        });
+        supGroup.add(gltf.scene);
+        lastSupKey = '';
+        dirty = true;
+      },
+      undefined,
+      () => {
+        // Supplemental GLB optional
+      },
+    );
+
     let loaded = 0;
     const loadChunk = async (ci: number) => {
       const chunk = atlas.chunks[ci];
@@ -417,6 +520,31 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
       dirty = true;
     };
 
+    const focusPoint = (pos: [number, number, number], radius: number, clip?: SceneState['clipping']) => {
+      const center = new T.Vector3(pos[0], pos[1], pos[2]);
+      const distance = Math.max(0.18, radius * 24);
+      // Choose an unobstructed viewing angle facing the open side of any active clipping plane!
+      let dir = new T.Vector3(0.28, 0.06, 0.96).normalize();
+      if (clip?.sagittal.enabled) {
+        // If sagittal flip=false, normal=(-1,0,0) keeps x <= cut (right side); view from open +X side!
+        dir = clip.sagittal.flip
+          ? new T.Vector3(-0.92, 0.06, 0.36).normalize()
+          : new T.Vector3(0.92, 0.06, 0.36).normalize();
+      } else if (clip?.transverse.enabled) {
+        dir = clip.transverse.flip
+          ? new T.Vector3(0.2, -0.82, 0.54).normalize()
+          : new T.Vector3(0.2, 0.82, 0.54).normalize();
+      } else if (clip?.coronal.enabled) {
+        dir = clip.coronal.flip
+          ? new T.Vector3(0.2, 0.08, -0.97).normalize()
+          : new T.Vector3(0.2, 0.08, 0.97).normalize();
+      }
+      controls.target.copy(center);
+      camera.position.copy(center).addScaledVector(dir, distance);
+      controls.update();
+      dirty = true;
+    };
+
     const focusBox = (partIds: string[]) => {
       if (partIds.length === 0) return;
       const idSet = new Set(partIds);
@@ -458,15 +586,50 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
     const worldBox = new T.Box3();
     const hitPoint = new T.Vector3();
 
-    const pickAtClient = (clientX: number, clientY: number, allowGhost = false) => {
+    const pickLandmarkPin = (clientX: number, clientY: number): LandmarkItem | null => {
+      if (pinMeshes.length === 0) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      const visiblePins = pinMeshes.filter(p => p.mesh.visible).map(p => p.mesh);
+      if (visiblePins.length === 0) return null;
+      const hits = raycaster.intersectObjects(visiblePins, false);
+      if (hits.length > 0) {
+        const hitMesh = hits[0].object;
+        const found = pinMeshes.find(p => p.mesh === hitMesh);
+        if (found) return found.lm;
+      }
+      return null;
+    };
+
+    type PickResult =
+      | {kind: 'part'; index: number; point: T.Vector3}
+      | {kind: 'supplement'; supId: string; point: T.Vector3}
+      | null;
+
+    const pickSurfaceAtClient = (clientX: number, clientY: number, allowGhost = false): PickResult => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(pointer, camera);
 
       let nearest = Infinity;
-      let found = -1;
+      let result: PickResult = null;
       const hasSolid = atlas.parts.some((p, i) => p.system !== 'integumentary' && data[i * 4 + 3] > 0.5 && data[i * 4 + 3] < 1.5);
 
+      // 1. Check supplemental Z-Anatomy meshes first
+      supMeshes.forEach(({mesh}, supId) => {
+        if (!mesh.visible || amount > 0.05) return;
+        const hits = raycaster.intersectObject(mesh, false);
+        for (const h of hits) {
+          if (h.distance >= nearest) break;
+          if (activeClipPlanes.length > 0 && !activeClipPlanes.every(pl => pl.distanceToPoint(h.point) >= -1e-4)) continue;
+          nearest = h.distance;
+          result = {kind: 'supplement', supId, point: h.point.clone()};
+          break;
+        }
+      });
+
+      // 2. Check BodyParts3D meshes
       pickers.forEach((mesh, i) => {
         const vis = data[i * 4 + 3];
         if (!mesh || vis < 0.5) return;
@@ -477,16 +640,14 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
         const hits = raycaster.intersectObject(mesh, false);
         for (const h of hits) {
           if (h.distance >= nearest) break;
-          // Respect active clipping planes so exposed interior structures are pickable!
-          if (activeClipPlanes.length > 0 && !activeClipPlanes.every(pl => pl.distanceToPoint(h.point) >= -1e-4)) {
-            continue;
-          }
+          if (activeClipPlanes.length > 0 && !activeClipPlanes.every(pl => pl.distanceToPoint(h.point) >= -1e-4)) continue;
           nearest = h.distance;
-          found = i;
+          result = {kind: 'part', index: i, point: h.point.clone()};
           break;
         }
       });
-      return found;
+
+      return result;
     };
 
     const down = (e: PointerEvent) => {
@@ -503,22 +664,51 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      let index = -1;
-      if (amount >= 0.5) {
-        index = findTarget(x, y, 12);
-      } else {
-        const now = performance.now();
-        if (now - lastHoverTime < 45) return;
-        lastHoverTime = now;
-        index = pickAtClient(e.clientX, e.clientY, false);
-      }
-      hover.hidden = index < 0;
       const isPeel = !!latest.current.peelMode;
-      renderer.domElement.style.cursor = index < 0 ? (isPeel ? 'crosshair' : 'grab') : isPeel ? 'cell' : 'pointer';
-      if (index >= 0) {
-        const meta = getPartMeta(atlas.parts[index], kbRef.current);
-        const prefix = isPeel ? '剥离: ' : '';
-        hover.textContent = meta.en ? `${prefix}${meta.zh} · ${meta.en}` : `${prefix}${meta.zh}`;
+      const isPin = !!latest.current.pinMode;
+
+      if (amount >= 0.5) {
+        const index = findTarget(x, y, 12);
+        hover.hidden = index < 0;
+        renderer.domElement.style.cursor = index < 0 ? 'grab' : 'pointer';
+        if (index >= 0) {
+          const meta = getPartMeta(atlas.parts[index], kbRef.current);
+          hover.textContent = meta.en ? `${meta.zh} · ${meta.en}` : meta.zh;
+          hover.style.left = `${Math.max(8, Math.min(x + 14, el.clientWidth - 290))}px`;
+          hover.style.top = `${Math.max(8, Math.min(y + 18, el.clientHeight - 55))}px`;
+        }
+        return;
+      }
+
+      const now = performance.now();
+      if (now - lastHoverTime < 45) return;
+      lastHoverTime = now;
+
+      if (!isPin) {
+        const lmHit = pickLandmarkPin(e.clientX, e.clientY);
+        if (lmHit) {
+          hover.hidden = false;
+          renderer.domElement.style.cursor = 'pointer';
+          hover.textContent = `📍 ${lmHit.zh}${lmHit.en && lmHit.en !== lmHit.zh ? ` · ${lmHit.en}` : ''}`;
+          hover.style.left = `${Math.max(8, Math.min(x + 14, el.clientWidth - 290))}px`;
+          hover.style.top = `${Math.max(8, Math.min(y + 18, el.clientHeight - 55))}px`;
+          return;
+        }
+      }
+
+      const hit = pickSurfaceAtClient(e.clientX, e.clientY, false);
+      hover.hidden = !hit;
+      renderer.domElement.style.cursor = !hit ? (isPin || isPeel ? 'crosshair' : 'grab') : isPin ? 'crosshair' : isPeel ? 'cell' : 'pointer';
+      if (hit) {
+        if (hit.kind === 'supplement') {
+          const sp = lmDataRef.current?.supplements.find(s => s.id === hit.supId);
+          const prefix = isPin ? '标点于: ' : isPeel ? '剥离: ' : '✦ ';
+          hover.textContent = sp ? `${prefix}${sp.zh} · ${sp.en}` : hit.supId;
+        } else {
+          const meta = getPartMeta(atlas.parts[hit.index], kbRef.current);
+          const prefix = isPin ? '标点于: ' : isPeel ? '剥离: ' : '';
+          hover.textContent = meta.en ? `${prefix}${meta.zh} · ${meta.en}` : `${prefix}${meta.zh}`;
+        }
         hover.style.left = `${Math.max(8, Math.min(x + 14, el.clientWidth - 290))}px`;
         hover.style.top = `${Math.max(8, Math.min(y + 18, el.clientHeight - 55))}px`;
       }
@@ -530,20 +720,53 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
       const validTap = tap.up(e.pointerId, e.clientX, e.clientY);
       if (!validTap || !ready) return;
       const rect = renderer.domElement.getBoundingClientRect();
-      let found = pickAtClient(e.clientX, e.clientY, false);
-      if (found < 0 && amount > 0.45) {
-        found = findTarget(e.clientX - rect.left, e.clientY - rect.top, e.pointerType === 'touch' ? 24 : 16);
-      }
-      // Fallback to ghost parts if user clicked an empty area while ghosting
-      if (found < 0) found = pickAtClient(e.clientX, e.clientY, true);
-      if (found >= 0) {
-        hover.hidden = true;
-        const pid = atlas.parts[found].id;
-        if (latest.current.peelMode && !e.shiftKey && peelRef.current) {
-          peelRef.current(pid);
-        } else {
-          select.current(pid);
+
+      // Pin Calibrator Mode: capture exact 3D surface hit point!
+      if (latest.current.pinMode && pickPointRef.current) {
+        const hit = pickSurfaceAtClient(e.clientX, e.clientY, true);
+        if (hit) {
+          hover.hidden = true;
+          pickPointRef.current([
+            Number(hit.point.x.toFixed(4)),
+            Number(hit.point.y.toFixed(4)),
+            Number(hit.point.z.toFixed(4)),
+          ]);
         }
+        return;
+      }
+
+      // Check 3D landmark pins first
+      const lmHit = pickLandmarkPin(e.clientX, e.clientY);
+      if (lmHit && selectLmRef.current) {
+        hover.hidden = true;
+        selectLmRef.current(lmHit);
+        return;
+      }
+
+      let hit = pickSurfaceAtClient(e.clientX, e.clientY, false);
+      if (!hit && amount > 0.45) {
+        const idx = findTarget(e.clientX - rect.left, e.clientY - rect.top, e.pointerType === 'touch' ? 24 : 16);
+        if (idx >= 0) hit = {kind: 'part', index: idx, point: centers[idx].clone()};
+      }
+      if (!hit) hit = pickSurfaceAtClient(e.clientX, e.clientY, true);
+      if (!hit) return;
+
+      hover.hidden = true;
+      if (hit.kind === 'supplement') {
+        if (latest.current.peelMode && !e.shiftKey && peelRef.current) {
+          peelRef.current(hit.supId);
+        } else if (selectSupRef.current) {
+          const sp = lmDataRef.current?.supplements.find(s => s.id === hit.supId);
+          if (sp) selectSupRef.current(sp);
+        }
+        return;
+      }
+
+      const pid = atlas.parts[hit.index].id;
+      if (latest.current.peelMode && !e.shiftKey && peelRef.current) {
+        peelRef.current(pid);
+      } else {
+        selectRef.current(pid);
       }
     };
 
@@ -551,6 +774,36 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
     renderer.domElement.addEventListener('pointermove', move);
     renderer.domElement.addEventListener('pointerup', up);
     renderer.domElement.addEventListener('pointercancel', cancel);
+
+    const rebuildPins = (allLms: LandmarkItem[], s: SceneState) => {
+      for (const p of pinMeshes) {
+        lmPinGroup.remove(p.mesh);
+        (p.mesh.material as T.Material).dispose();
+      }
+      pinMeshes.length = 0;
+      if (!s.showLandmarks && customLmRef.current.length === 0) return;
+
+      const filter = s.landmarkFilter ?? 'curated';
+      const toRender = allLms.filter(lm => {
+        if (lm.category === 'custom') return true;
+        if (!s.showLandmarks) return false;
+        if (filter === 'curated') return lm.curated;
+        if (filter === 'all') return true;
+        return lm.category === filter;
+      });
+
+      for (const lm of toRender) {
+        const col = LANDMARK_CATEGORY_META[lm.category]?.color ?? '#e11d48';
+        const mat = new T.MeshBasicMaterial({color: col, depthTest: lm.curated ? false : true});
+        const m = new T.Mesh(pinGeo, mat);
+        m.position.set(lm.pos[0], lm.pos[1], lm.pos[2]);
+        const sc = lm.curated || lm.category === 'custom' ? 1.15 : 0.72;
+        m.scale.setScalar(sc);
+        m.renderOrder = lm.curated ? 20 : 12;
+        lmPinGroup.add(m);
+        pinMeshes.push({mesh: m, lm});
+      }
+    };
 
     const clock = new T.Clock();
     let lastExtent = -1;
@@ -561,7 +814,7 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
       const dt = Math.min(clock.getDelta(), 0.05);
       const s = latest.current;
 
-      // Update active clipping planes if changed
+      // Update active clipping planes
       if (lastState?.clipping !== s.clipping) {
         const nextPlanes: T.Plane[] = [];
         const clip = s.clipping;
@@ -589,6 +842,57 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
         dirty = true;
       }
 
+      // Sync supplemental Z-Anatomy meshes visibility & selection highlight
+      const supGroups = s.supplementGroups ?? ['pharynx', 'peripheral_nerve', 'ligament'];
+      const supKey = `${supGroups.join(',')}|${s.selectedSupplementId ?? ''}|${(s.hiddenParts ?? []).join(',')}|${s.isolate}|${amount > 0.05}|${supMeshes.size}`;
+      if (supKey !== lastSupKey && lmDataRef.current) {
+        const hiddenSet = new Set(s.hiddenParts ?? []);
+        const groupSet = new Set(supGroups);
+        const byId = new Map(lmDataRef.current.supplements.map(x => [x.id, x]));
+        supMeshes.forEach(({mesh, baseColor, mat}, supId) => {
+          const meta = byId.get(supId);
+          const isSel = s.selectedSupplementId === supId;
+          const allowed = !hiddenSet.has(supId) && amount <= 0.05 && (isSel || (!s.isolate && (!meta || groupSet.has(meta.group))));
+          mesh.visible = allowed;
+          if (isSel) {
+            mat.color.set('#2ec4bc');
+            mat.emissive.set('#146c66');
+            mat.emissiveIntensity = 0.45;
+          } else {
+            mat.color.copy(baseColor);
+            mat.emissive.set('#000000');
+            mat.emissiveIntensity = 0;
+          }
+        });
+        lastSupKey = supKey;
+        dirty = true;
+      }
+
+      // Sync 3D landmarks pins & active beacon
+      const allLms = [...customLmRef.current, ...(lmDataRef.current?.landmarks ?? [])];
+      const lmKey = `${s.showLandmarks}|${s.landmarkFilter}|${s.selectedLandmarkId ?? ''}|${allLms.length}|${amount > 0.05}`;
+      if (lmKey !== lastLmKey) {
+        rebuildPins(allLms, s);
+        lmPinGroup.visible = amount <= 0.05;
+        const activeLm = s.selectedLandmarkId ? allLms.find(x => x.id === s.selectedLandmarkId) : null;
+        if (activeLm && amount <= 0.05) {
+          activeBeaconGroup.visible = true;
+          activeBeaconGroup.position.set(activeLm.pos[0], activeLm.pos[1], activeLm.pos[2]);
+          const col = LANDMARK_CATEGORY_META[activeLm.category]?.color ?? '#e11d48';
+          beaconCoreMat.color.set(col);
+          beaconHaloMat.color.set(col);
+          beaconHalo.scale.setScalar(Math.max(0.006, activeLm.radius));
+        } else {
+          activeBeaconGroup.visible = false;
+        }
+        lastLmKey = lmKey;
+        dirty = true;
+      }
+
+      if (activeBeaconGroup.visible) {
+        beaconRing.lookAt(camera.position);
+      }
+
       const changed =
         lastState?.visible !== s.visible ||
         lastState?.selected !== s.selected ||
@@ -614,7 +918,8 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
         const relBones = new Set(s.relatedBones ?? []);
         const relArteries = new Set(s.relatedArteries ?? []);
         const relNerves = new Set(s.relatedNerves ?? []);
-        const hasAnyHighlight = selection.size > 0 || relBones.size > 0 || relArteries.size > 0 || relNerves.size > 0;
+        const hasAnyHighlight =
+          selection.size > 0 || relBones.size > 0 || relArteries.size > 0 || relNerves.size > 0 || !!s.selectedLandmarkId || !!s.selectedSupplementId;
 
         const visibleParts = atlas.parts.filter(p => {
           if (hidden.has(p.id)) return false;
@@ -702,17 +1007,28 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
       }
       if (moving && !s.isolate) fit(amount > 0.5 ? 'front' : s.view, Math.max(0, (amount - 0.3) / 0.7));
 
-      // Handle explicit smooth camera focus on selection / relations
+      // Smart camera focus for Landmarks, Supplemental meshes, or Parts
       if ((s.focusRequest ?? 0) !== lastFocus) {
         lastFocus = s.focusRequest ?? 0;
-        const targetsToFrame = [
-          ...s.selected,
-          ...(s.relatedBones ?? []),
-          ...(s.relatedArteries ?? []),
-          ...(s.relatedNerves ?? []),
-        ];
-        if (targetsToFrame.length > 0 && !s.isolate) {
-          focusBox(targetsToFrame);
+        const activeLm = s.selectedLandmarkId ? allLms.find(x => x.id === s.selectedLandmarkId) : null;
+        const activeSup = s.selectedSupplementId ? lmDataRef.current?.supplements.find(x => x.id === s.selectedSupplementId) : null;
+        if (activeLm) {
+          focusPoint(activeLm.pos, activeLm.radius, s.clipping);
+        } else if (activeSup) {
+          const b0 = activeSup.bounds[0];
+          const b1 = activeSup.bounds[1];
+          const rad = Math.max(0.014, Math.hypot(b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]) * 0.25);
+          focusPoint(activeSup.center, rad, s.clipping);
+        } else {
+          const targetsToFrame = [
+            ...s.selected,
+            ...(s.relatedBones ?? []),
+            ...(s.relatedArteries ?? []),
+            ...(s.relatedNerves ?? []),
+          ];
+          if (targetsToFrame.length > 0 && !s.isolate) {
+            focusBox(targetsToFrame);
+          }
         }
       }
 
@@ -762,8 +1078,8 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
             camera.setViewOffset(w, h, w / 2 - (left + right) / 2, h / 2 - (top + bottom) / 2, w, h);
             const distance = Math.max(
               0.07,
-              Math.max((size.y * h) / availableHeight, (size.x * w) / availableWidth / camera.aspect, size.z) /
-                (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2))) *
+              (Math.max((size.y * h) / availableHeight, (size.x * w) / availableWidth / camera.aspect, size.z) /
+                (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))) *
                 1.35,
             );
             controls.maxDistance = Math.max(40, distance * 2);
@@ -848,6 +1164,13 @@ export default function AnatomyScene({atlas, kb, state, onSelect, onPeel, onProg
       controls.dispose();
       geometries.forEach(g => g.dispose());
       materials.forEach(m => m.dispose());
+      pinGeo.dispose();
+      beaconCore.geometry.dispose();
+      beaconCoreMat.dispose();
+      beaconHalo.geometry.dispose();
+      beaconHaloMat.dispose();
+      beaconRing.geometry.dispose();
+      beaconRingMat.dispose();
       scene.traverse(o => {
         if (o instanceof T.Mesh && !geometries.includes(o.geometry)) {
           o.geometry.dispose();

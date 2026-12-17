@@ -21,6 +21,7 @@ export interface Concept {id:string;name:string;elements:string[]}
 export interface Atlas {version:string;sex?:'male';source?:string;scope?:string;parts:Part[];concepts:Concept[];chunks:{url:string;bytes:number;gzip?:string;gzipBytes?:number}[];triangles:number}
 export type View = 'three-quarter'|'front'|'back'|'side';
 import type {ClippingState} from './medical-kb';
+import type {LandmarkCategory, SupplementGroup} from './landmarks';
 export interface SceneState {
   inspectorOpen?: boolean;
   explode: number;
@@ -39,6 +40,12 @@ export interface SceneState {
   relatedArteries?: string[];
   relatedNerves?: string[];
   clipping?: ClippingState;
+  showLandmarks?: boolean;
+  landmarkFilter?: 'curated' | 'all' | LandmarkCategory;
+  selectedLandmarkId?: string | null;
+  selectedSupplementId?: string | null;
+  supplementGroups?: SupplementGroup[];
+  pinMode?: boolean;
 }
 export const DEFAULT_VISIBLE:SystemId[] = ['cardiac','sensory','skeletal','muscular','arterial','venous','nervous','respiratory','digestive','urinary','lymphatic','endocrine','reproductive','connective'];
 /** 常用英文检索词仅用于兼容输入，不会在界面中展示。 */
