@@ -219,6 +219,16 @@ export default function AnatomyScene({
     let activeClipPlanes: T.Plane[] = [];
     const clipActiveUniform = {value: 0};
 
+    // Subtle 3D coordinate-axis gizmo shown at the active target clipping origin
+    const clipOriginAxes = new T.AxesHelper(0.045);
+    clipOriginAxes.visible = false;
+    clipOriginAxes.renderOrder = 28;
+    const axesMat = clipOriginAxes.material as T.Material;
+    axesMat.depthTest = false;
+    axesMat.transparent = true;
+    axesMat.opacity = 0.72;
+    scene.add(clipOriginAxes);
+
     const width = T.MathUtils.ceilPowerOfTwo(atlas.parts.length);
     const data = new Float32Array(width * 4);
     const partTexture = new T.DataTexture(data, width, 1, T.RGBAFormat, T.FloatType);
@@ -814,27 +824,40 @@ export default function AnatomyScene({
       const dt = Math.min(clock.getDelta(), 0.05);
       const s = latest.current;
 
-      // Update active clipping planes
+      // Update active clipping planes (target-anchored origin in mm, or global whole-body 0..1)
       if (lastState?.clipping !== s.clipping) {
         const nextPlanes: T.Plane[] = [];
         const clip = s.clipping;
+        const org = clip?.origin ?? null;
         if (clip?.sagittal.enabled) {
-          const x = T.MathUtils.lerp(bodyBounds.min.x - 0.01, bodyBounds.max.x + 0.01, clip.sagittal.pos);
+          const x = org
+            ? org[0] + (clip.sagittal.offsetMm ?? 0) / 1000
+            : T.MathUtils.lerp(bodyBounds.min.x - 0.01, bodyBounds.max.x + 0.01, clip.sagittal.pos);
           sagPlane.normal.set(clip.sagittal.flip ? 1 : -1, 0, 0);
           sagPlane.constant = clip.sagittal.flip ? -x : x;
           nextPlanes.push(sagPlane);
         }
         if (clip?.coronal.enabled) {
-          const z = T.MathUtils.lerp(bodyBounds.min.z - 0.01, bodyBounds.max.z + 0.01, clip.coronal.pos);
+          const z = org
+            ? org[2] + (clip.coronal.offsetMm ?? 0) / 1000
+            : T.MathUtils.lerp(bodyBounds.min.z - 0.01, bodyBounds.max.z + 0.01, clip.coronal.pos);
           corPlane.normal.set(0, 0, clip.coronal.flip ? 1 : -1);
           corPlane.constant = clip.coronal.flip ? -z : z;
           nextPlanes.push(corPlane);
         }
         if (clip?.transverse.enabled) {
-          const y = T.MathUtils.lerp(bodyBounds.min.y - 0.01, bodyBounds.max.y + 0.01, clip.transverse.pos);
+          const y = org
+            ? org[1] + (clip.transverse.offsetMm ?? 0) / 1000
+            : T.MathUtils.lerp(bodyBounds.min.y - 0.01, bodyBounds.max.y + 0.01, clip.transverse.pos);
           traPlane.normal.set(0, clip.transverse.flip ? 1 : -1, 0);
           traPlane.constant = clip.transverse.flip ? -y : y;
           nextPlanes.push(traPlane);
+        }
+        if (org && nextPlanes.length > 0 && amount <= 0.05) {
+          clipOriginAxes.position.set(org[0], org[1], org[2]);
+          clipOriginAxes.visible = true;
+        } else {
+          clipOriginAxes.visible = false;
         }
         activeClipPlanes = nextPlanes;
         clipActiveUniform.value = nextPlanes.length > 0 ? 1 : 0;
@@ -1166,6 +1189,8 @@ export default function AnatomyScene({
       geometries.forEach(g => g.dispose());
       materials.forEach(m => m.dispose());
       pinGeo.dispose();
+      clipOriginAxes.geometry.dispose();
+      (clipOriginAxes.material as T.Material).dispose();
       beaconCore.geometry.dispose();
       beaconCoreMat.dispose();
       beaconHalo.geometry.dispose();

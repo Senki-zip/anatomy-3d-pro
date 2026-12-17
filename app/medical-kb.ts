@@ -48,22 +48,32 @@ export interface MedicalKB {
 
 export interface ClipAxisState {
   enabled: boolean;
-  /** Normalized 0..1 position across human body bounds */
+  /** Normalized 0..1 position across whole-body bounds (global mode) */
   pos: number;
+  /** Millimeter offset relative to target origin (target-anchored mode; 0 = passes through target center) */
+  offsetMm?: number;
   /** Flip clipped half-space */
   flip: boolean;
 }
 
 export interface ClippingState {
+  /** Target anchor [x,y,z] used as 0mm coordinate axis origin when observing a structure/landmark */
+  origin?: [number, number, number] | null;
+  originLabel?: string;
+  /** Fine slider half-span in mm around origin (default 120mm) */
+  spanMm?: number;
   sagittal: ClipAxisState;
   coronal: ClipAxisState;
   transverse: ClipAxisState;
 }
 
 export const DEFAULT_CLIPPING: ClippingState = {
-  sagittal: {enabled: false, pos: 0.5, flip: false},
-  coronal: {enabled: false, pos: 0.5, flip: false},
-  transverse: {enabled: false, pos: 0.5, flip: false},
+  origin: null,
+  originLabel: '',
+  spanMm: 120,
+  sagittal: {enabled: false, pos: 0.5, offsetMm: 0, flip: false},
+  coronal: {enabled: false, pos: 0.5, offsetMm: 0, flip: false},
+  transverse: {enabled: false, pos: 0.5, offsetMm: 0, flip: false},
 };
 
 export function getConceptZh(c: Concept, kb: MedicalKB | null): string {

@@ -96,7 +96,7 @@ const initial: SceneState = {
   pinMode: false,
 };
 
-type ClipKey = keyof ClippingState;
+type ClipKey = 'sagittal' | 'coronal' | 'transverse';
 const CLIP_AXES: {key: ClipKey; label: string; sub: string}[] = [
   {key: 'sagittal', label: '矢状面', sub: '左右剖切 (X)'},
   {key: 'coronal', label: '冠状面', sub: '前后剖切 (Z)'},
@@ -211,6 +211,63 @@ export default function Home() {
   }, [undoPeel]);
 
   const parts = useMemo(() => new Map(atlas?.parts.map(p => [p.id, p])), [atlas]);
+  const bodyBounds = useMemo(() => {
+    if (!atlas || atlas.parts.length === 0) {
+      return {min: [-0.34, 0, -0.15], max: [0.34, 1.73, 0.15]};
+    }
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const p of atlas.parts) {
+      for (let i = 0; i < 3; i++) {
+        if (p.bounds[0][i] < min[i]) min[i] = p.bounds[0][i];
+        if (p.bounds[1][i] > max[i]) max[i] = p.bounds[1][i];
+      }
+    }
+    return {min, max};
+  }, [atlas]);
+
+  const computePartAnchor = useCallback(
+    (partIds: string[]): {origin: [number, number, number]; spanMm: number} | null => {
+      let has = false;
+      const min = [Infinity, Infinity, Infinity];
+      const max = [-Infinity, -Infinity, -Infinity];
+      for (const id of partIds) {
+        const p = parts.get(id);
+        if (!p) continue;
+        has = true;
+        for (let i = 0; i < 3; i++) {
+          if (p.bounds[0][i] < min[i]) min[i] = p.bounds[0][i];
+          if (p.bounds[1][i] > max[i]) max[i] = p.bounds[1][i];
+        }
+      }
+      if (!has) return null;
+      const origin: [number, number, number] = [
+        Number(((min[0] + max[0]) / 2).toFixed(4)),
+        Number(((min[1] + max[1]) / 2).toFixed(4)),
+        Number(((min[2] + max[2]) / 2).toFixed(4)),
+      ];
+      const maxDim = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+      const spanMm = Math.max(120, Math.min(450, Math.ceil((maxDim * 850) / 10) * 10));
+      return {origin, spanMm};
+    },
+    [parts],
+  );
+
+  const anchorClipping = useCallback(
+    (curr: ClippingState | undefined, origin: [number, number, number] | null, originLabel: string, spanMm = 120): ClippingState => {
+      const base = curr ?? DEFAULT_CLIPPING;
+      return {
+        ...base,
+        origin,
+        originLabel,
+        spanMm,
+        sagittal: {...base.sagittal, offsetMm: 0},
+        coronal: {...base.coronal, offsetMm: 0},
+        transverse: {...base.transverse, offsetMm: 0},
+      };
+    },
+    [],
+  );
   const conceptsById = useMemo(() => new Map(atlas?.concepts.map(c => [c.id, c])), [atlas]);
   const counts = useMemo(
     () => Object.fromEntries(SYSTEMS.map(s => [s.id, atlas?.parts.filter(p => p.system === s.id).length ?? 0])),
@@ -286,28 +343,34 @@ export default function Home() {
     setState(s => ({...s, relatedBones: [], relatedArteries: [], relatedNerves: []}));
   };
 
-  const choose = useCallback((c: Concept, autoFocus = true) => {
-    setChosen(c);
-    setChosenLandmark(null);
-    setChosenSupplement(null);
-    setAutoClippedNotice(false);
-    setActiveRelMode('none');
-    setState(s => ({
-      ...s,
-      selected: c.elements,
-      selectedLandmarkId: null,
-      selectedSupplementId: null,
-      hiddenParts: (s.hiddenParts ?? []).filter(id => !c.elements.includes(id)),
-      relatedBones: [],
-      relatedArteries: [],
-      relatedNerves: [],
-      isolate: false,
-      rotate: false,
-      focusRequest: autoFocus ? (s.focusRequest ?? 0) + 1 : s.focusRequest,
-    }));
-    setDetails(true);
-    setPanel(null);
-  }, []);
+  const choose = useCallback(
+    (c: Concept, autoFocus = true) => {
+      setChosen(c);
+      setChosenLandmark(null);
+      setChosenSupplement(null);
+      setAutoClippedNotice(false);
+      setActiveRelMode('none');
+      const anchor = computePartAnchor(c.elements);
+      const label = getConceptZh(c, kb);
+      setState(s => ({
+        ...s,
+        selected: c.elements,
+        selectedLandmarkId: null,
+        selectedSupplementId: null,
+        hiddenParts: (s.hiddenParts ?? []).filter(id => !c.elements.includes(id)),
+        relatedBones: [],
+        relatedArteries: [],
+        relatedNerves: [],
+        isolate: false,
+        rotate: false,
+        clipping: anchor ? anchorClipping(s.clipping, anchor.origin, label, anchor.spanMm) : s.clipping,
+        focusRequest: autoFocus ? (s.focusRequest ?? 0) + 1 : s.focusRequest,
+      }));
+      setDetails(true);
+      setPanel(null);
+    },
+    [computePartAnchor, anchorClipping, kb],
+  );
 
   useEffect(() => {
     if (!atlas) return;
@@ -324,6 +387,8 @@ export default function Home() {
       setChosenSupplement(null);
       setAutoClippedNotice(false);
       setActiveRelMode('none');
+      const anchor = computePartAnchor([id]);
+      const label = getPartZh(p, kb);
       setState(s => ({
         ...s,
         selected: [id],
@@ -335,12 +400,13 @@ export default function Home() {
         relatedNerves: [],
         isolate: false,
         rotate: false,
+        clipping: anchor ? anchorClipping(s.clipping, anchor.origin, label, anchor.spanMm) : s.clipping,
         focusRequest: autoFocus ? (s.focusRequest ?? 0) + 1 : s.focusRequest,
       }));
       setDetails(true);
       setPanel(null);
     },
-    [parts, conceptsById],
+    [parts, conceptsById, computePartAnchor, anchorClipping, kb],
   );
 
   const chooseLandmark = useCallback(
@@ -351,17 +417,34 @@ export default function Home() {
       setActiveRelMode('none');
 
       const neighborEls = atlas && lm.neighbors ? resolveConceptElements(atlas, lm.neighbors) : [];
-      const hasAutoClip = !!lm.recommendedClip && Object.values(lm.recommendedClip).some(a => a?.enabled);
+      const hasAutoClip = !!lm.recommendedClip && [lm.recommendedClip.sagittal, lm.recommendedClip.coronal, lm.recommendedClip.transverse].some(a => a?.enabled);
       setAutoClippedNotice(hasAutoClip);
+
+      const worldFromPos = (axisIdx: 0 | 1 | 2, posNorm: number) =>
+        bodyBounds.min[axisIdx] - 0.01 + (bodyBounds.max[axisIdx] - bodyBounds.min[axisIdx] + 0.02) * posNorm;
+
+      const makeAxis = (recAxis: ClippingState['sagittal'] | undefined, axisIdx: 0 | 1 | 2) => {
+        if (!recAxis) return {enabled: false, pos: 0.5, offsetMm: 0, flip: false};
+        const offsetMm =
+          recAxis.offsetMm !== undefined
+            ? recAxis.offsetMm
+            : recAxis.enabled
+              ? Number(((worldFromPos(axisIdx, recAxis.pos) - lm.pos[axisIdx]) * 1000).toFixed(1))
+              : 0;
+        return {...recAxis, offsetMm};
+      };
 
       setState(s => {
         const nextClip: ClippingState = lm.recommendedClip
           ? {
-              sagittal: lm.recommendedClip.sagittal ?? {enabled: false, pos: 0.5, flip: false},
-              coronal: lm.recommendedClip.coronal ?? {enabled: false, pos: 0.5, flip: false},
-              transverse: lm.recommendedClip.transverse ?? {enabled: false, pos: 0.5, flip: false},
+              origin: lm.pos,
+              originLabel: lm.zh,
+              spanMm: 120,
+              sagittal: makeAxis(lm.recommendedClip.sagittal, 0),
+              coronal: makeAxis(lm.recommendedClip.coronal, 2),
+              transverse: makeAxis(lm.recommendedClip.transverse, 1),
             }
-          : s.clipping ?? DEFAULT_CLIPPING;
+          : anchorClipping(s.clipping, lm.pos, lm.zh, 120);
         const nextSupGroups = s.supplementGroups?.includes('pharynx')
           ? s.supplementGroups
           : [...(s.supplementGroups ?? ALL_SUP_GROUPS), 'pharynx' as SupplementGroup];
@@ -386,35 +469,43 @@ export default function Home() {
       setDetails(true);
       setPanel(null);
     },
-    [atlas],
+    [atlas, bodyBounds, anchorClipping],
   );
 
-  const chooseSupplement = useCallback((sp: SupplementalItem) => {
-    setChosen(null);
-    setChosenLandmark(null);
-    setChosenSupplement(sp);
-    setAutoClippedNotice(false);
-    setActiveRelMode('none');
-    setState(s => ({
-      ...s,
-      explode: 0,
-      isolate: false,
-      rotate: false,
-      selected: [],
-      selectedLandmarkId: null,
-      selectedSupplementId: sp.id,
-      relatedBones: [],
-      relatedArteries: [],
-      relatedNerves: [],
-      hiddenParts: (s.hiddenParts ?? []).filter(id => id !== sp.id),
-      supplementGroups: (s.supplementGroups ?? ALL_SUP_GROUPS).includes(sp.group)
-        ? s.supplementGroups
-        : [...(s.supplementGroups ?? ALL_SUP_GROUPS), sp.group],
-      focusRequest: (s.focusRequest ?? 0) + 1,
-    }));
-    setDetails(true);
-    setPanel(null);
-  }, []);
+  const chooseSupplement = useCallback(
+    (sp: SupplementalItem) => {
+      setChosen(null);
+      setChosenLandmark(null);
+      setChosenSupplement(sp);
+      setAutoClippedNotice(false);
+      setActiveRelMode('none');
+      const b0 = sp.bounds[0];
+      const b1 = sp.bounds[1];
+      const maxDim = Math.max(b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]);
+      const spanMm = Math.max(120, Math.min(450, Math.ceil((maxDim * 850) / 10) * 10));
+      setState(s => ({
+        ...s,
+        explode: 0,
+        isolate: false,
+        rotate: false,
+        selected: [],
+        selectedLandmarkId: null,
+        selectedSupplementId: sp.id,
+        relatedBones: [],
+        relatedArteries: [],
+        relatedNerves: [],
+        hiddenParts: (s.hiddenParts ?? []).filter(id => id !== sp.id),
+        supplementGroups: (s.supplementGroups ?? ALL_SUP_GROUPS).includes(sp.group)
+          ? s.supplementGroups
+          : [...(s.supplementGroups ?? ALL_SUP_GROUPS), sp.group],
+        clipping: anchorClipping(s.clipping, sp.center, sp.zh, spanMm),
+        focusRequest: (s.focusRequest ?? 0) + 1,
+      }));
+      setDetails(true);
+      setPanel(null);
+    },
+    [anchorClipping],
+  );
 
   const handlePeelPart = useCallback((id: string) => {
     setState(s => {
@@ -1026,67 +1117,165 @@ export default function Home() {
         </section>
       )}
 
-      {/* Real-time 3-Axis Clipping Panel */}
-      {panel === 'clip' && (
-        <section className="clip-panel glass" aria-label="实时三维解剖剖切">
-          <div className="panel-heading">
-            <span>三维实时剖切</span>
-            <Button variant="ghost" className="icon-button" onClick={() => setPanel(null)} aria-label="关闭剖切面板">
-              <X size={18} />
-            </Button>
-          </div>
-          <p className="clip-hint">开启任意剖切面以观察深层鼻咽腔、内脏、骨髓腔及血管截面；切开后可直接点击内部结构。</p>
-          <div className="clip-axes">
-            {CLIP_AXES.map(({key, label, sub}) => {
-              const axis = (state.clipping ?? DEFAULT_CLIPPING)[key];
-              return (
-                <div key={key} className={`clip-axis ${axis.enabled ? 'enabled' : ''}`}>
-                  <div className="clip-axis-head">
-                    <div>
-                      <strong>{label}</strong>
-                      <span>{sub}</span>
-                    </div>
-                    <div className="clip-axis-controls">
-                      <Button
-                        variant="ghost"
-                        className="clip-flip"
-                        disabled={!axis.enabled}
-                        title="翻转剖切保留侧"
-                        onClick={() => updateClip(key, {flip: !axis.flip})}
-                      >
-                        <ArrowLeftRight size={13} /> 翻转
-                      </Button>
-                      <Switch
-                        checked={axis.enabled}
-                        onCheckedChange={checked => updateClip(key, {enabled: checked})}
-                        aria-label={`启用${label}剖切`}
-                      />
-                    </div>
-                  </div>
-                  {axis.enabled && (
-                    <div className="clip-slider-row">
-                      <Slider
-                        min={0}
-                        max={100}
-                        step={0.5}
-                        value={[axis.pos * 100]}
-                        onValueChange={v => updateClip(key, {pos: (Array.isArray(v) ? v[0] : v) / 100})}
-                      />
-                      <span className="small-number">{Math.round(axis.pos * 100)}%</span>
-                    </div>
+      {/* Real-time 3-Axis Clipping Panel (Target-Anchored or Global) */}
+      {panel === 'clip' && (() => {
+        const clip = state.clipping ?? DEFAULT_CLIPPING;
+        const hasOrigin = !!clip.origin;
+        const spanMm = clip.spanMm ?? 120;
+        const currentTargetAnchor = chosenLandmark
+          ? {origin: chosenLandmark.pos, label: chosenLandmark.zh, spanMm: 120}
+          : chosenSupplement
+            ? {origin: chosenSupplement.center, label: chosenSupplement.zh, spanMm: 160}
+            : state.selected.length > 0
+              ? (() => {
+                  const a = computePartAnchor(state.selected);
+                  return a ? {origin: a.origin, label: chosenDisplayZh || '当前选中结构', spanMm: a.spanMm} : null;
+                })()
+              : null;
+        return (
+          <section className="clip-panel glass" aria-label="实时三维解剖剖切">
+            <div className="panel-heading">
+              <span>三维实时剖切</span>
+              <Button variant="ghost" className="icon-button" onClick={() => setPanel(null)} aria-label="关闭剖切面板">
+                <X size={18} />
+              </Button>
+            </div>
+
+            <div className={`clip-origin-bar ${hasOrigin ? 'anchored' : ''}`}>
+              <div className="clip-origin-info">
+                <Crosshair size={13} />
+                <span>
+                  {hasOrigin ? (
+                    <>
+                      轴心：<strong>{clip.originLabel || '当前定位点'}</strong> (0 mm)
+                    </>
+                  ) : (
+                    <>轴心：<strong>全身坐标</strong> (0%–100%)</>
                   )}
-                </div>
-              );
-            })}
-          </div>
-          <div className="panel-foot">
-            <span>已激活 {activeClipCount} 个剖切面</span>
-            <Button variant="ghost" onClick={() => setState(s => ({...s, clipping: DEFAULT_CLIPPING}))}>
-              重置剖切
-            </Button>
-          </div>
-        </section>
-      )}
+                </span>
+              </div>
+              {hasOrigin ? (
+                <Button
+                  variant="ghost"
+                  className="clip-origin-btn"
+                  onClick={() => setState(s => ({...s, clipping: {...(s.clipping ?? DEFAULT_CLIPPING), origin: null, originLabel: ''}}))}
+                >
+                  切全身
+                </Button>
+              ) : (
+                currentTargetAnchor && (
+                  <Button
+                    variant="ghost"
+                    className="clip-origin-btn"
+                    onClick={() =>
+                      setState(s => ({
+                        ...s,
+                        clipping: anchorClipping(s.clipping, currentTargetAnchor.origin, currentTargetAnchor.label, currentTargetAnchor.spanMm),
+                      }))
+                    }
+                  >
+                    锁定目标
+                  </Button>
+                )
+              )}
+            </div>
+
+            <p className="clip-hint">
+              {hasOrigin
+                ? '以当前观测部位定位点为 0 mm 坐标轴中心（步长 0.5 mm 精细扫面）；切开后可直接点击内部结构。'
+                : '选中任意结构或地标后，剖切轴心会自动锁定至该部位定位点。'}
+            </p>
+
+            <div className="clip-axes">
+              {CLIP_AXES.map(({key, label, sub}) => {
+                const axis = clip[key];
+                const offMm = axis.offsetMm ?? 0;
+                return (
+                  <div key={key} className={`clip-axis ${axis.enabled ? 'enabled' : ''}`}>
+                    <div className="clip-axis-head">
+                      <div>
+                        <strong>{label}</strong>
+                        <span>{sub}</span>
+                      </div>
+                      <div className="clip-axis-controls">
+                        {hasOrigin && axis.enabled && Math.abs(offMm) >= 0.5 && (
+                          <Button
+                            variant="ghost"
+                            className="clip-flip"
+                            title="归零：切面直接穿过定位点中心 (0 mm)"
+                            onClick={() => updateClip(key, {offsetMm: 0})}
+                          >
+                            0mm
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          className="clip-flip"
+                          disabled={!axis.enabled}
+                          title="翻转剖切保留侧"
+                          onClick={() => updateClip(key, {flip: !axis.flip})}
+                        >
+                          <ArrowLeftRight size={13} /> 翻转
+                        </Button>
+                        <Switch
+                          checked={axis.enabled}
+                          onCheckedChange={checked => updateClip(key, {enabled: checked})}
+                          aria-label={`启用${label}剖切`}
+                        />
+                      </div>
+                    </div>
+                    {axis.enabled && (
+                      <div className="clip-slider-row">
+                        {hasOrigin ? (
+                          <>
+                            <Slider
+                              min={-spanMm}
+                              max={spanMm}
+                              step={0.5}
+                              value={[Math.max(-spanMm, Math.min(spanMm, offMm))]}
+                              onValueChange={v => updateClip(key, {offsetMm: Array.isArray(v) ? v[0] : v})}
+                            />
+                            <span className="small-number clip-readout">
+                              {offMm > 0 ? `+${offMm.toFixed(1)}` : offMm.toFixed(1)}mm
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Slider
+                              min={0}
+                              max={100}
+                              step={0.5}
+                              value={[axis.pos * 100]}
+                              onValueChange={v => updateClip(key, {pos: (Array.isArray(v) ? v[0] : v) / 100})}
+                            />
+                            <span className="small-number clip-readout">{Math.round(axis.pos * 100)}%</span>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="panel-foot">
+              <span>已激活 {activeClipCount} 个剖切面</span>
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  setState(s => ({
+                    ...s,
+                    clipping: hasOrigin
+                      ? anchorClipping(DEFAULT_CLIPPING, clip.origin ?? null, clip.originLabel ?? '', spanMm)
+                      : DEFAULT_CLIPPING,
+                  }))
+                }
+              >
+                关闭全部剖面
+              </Button>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Unified 3-Layer Trilingual Search Panel */}
       {panel === 'search' && (
@@ -1373,7 +1562,7 @@ export default function Home() {
                       className="peel-btn"
                       onClick={() => {
                         setAutoClippedNotice(false);
-                        setState(s => ({...s, clipping: DEFAULT_CLIPPING}));
+                        setState(s => ({...s, clipping: {...DEFAULT_CLIPPING, origin: s.clipping?.origin ?? null, originLabel: s.clipping?.originLabel ?? '', spanMm: s.clipping?.spanMm ?? 120}}));
                       }}
                     >
                       还原剖切
