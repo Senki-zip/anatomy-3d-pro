@@ -72,7 +72,8 @@ import {
   type UnifiedSearchItem,
 } from './landmarks';
 
-const ALL_SUP_GROUPS: SupplementGroup[] = ['pharynx', 'head_muscle', 'head_artery', 'head_vein', 'inguinal_abdomen', 'peripheral_nerve', 'ligament'];
+const ALL_SUP_GROUPS: SupplementGroup[] = ['pharynx', 'head_muscle', 'head_artery', 'head_vein', 'inguinal_abdomen', 'cranial_nerve', 'lymph_nodes', 'joint_ligament', 'viscera_gland', 'peripheral_nerve', 'ligament', 'fascia_bursa'];
+const DEFAULT_SUP_GROUPS: SupplementGroup[] = ['pharynx', 'head_muscle', 'head_artery', 'head_vein', 'inguinal_abdomen', 'cranial_nerve', 'lymph_nodes', 'joint_ligament', 'viscera_gland', 'peripheral_nerve', 'ligament'];
 
 const initial: SceneState = {
   explode: 0,
@@ -95,7 +96,7 @@ const initial: SceneState = {
   landmarkFilter: 'curated',
   selectedLandmarkId: null,
   selectedSupplementId: null,
-  supplementGroups: ALL_SUP_GROUPS,
+  supplementGroups: DEFAULT_SUP_GROUPS,
   pinMode: false,
 };
 
@@ -461,7 +462,7 @@ export default function Home() {
         const neededGroups: SupplementGroup[] = isInguinalLm || lm.id.includes('FEMORAL')
           ? ['inguinal_abdomen']
           : ['pharynx'];
-        const curSups = s.supplementGroups ?? ALL_SUP_GROUPS;
+        const curSups = s.supplementGroups ?? DEFAULT_SUP_GROUPS;
         const nextSupGroups = [...new Set([...curSups, ...neededGroups])];
         const nextVisible = isInguinalLm && lm.recommendedSystems
           ? lm.recommendedSystems
@@ -514,10 +515,11 @@ export default function Home() {
         relatedBones: [],
         relatedArteries: [],
         relatedNerves: [],
+        visible: sp.system && !s.visible.includes(sp.system) ? [...s.visible, sp.system] : s.visible,
         hiddenParts: (s.hiddenParts ?? []).filter(id => id !== sp.id),
-        supplementGroups: (s.supplementGroups ?? ALL_SUP_GROUPS).includes(sp.group)
+        supplementGroups: (s.supplementGroups ?? DEFAULT_SUP_GROUPS).includes(sp.group)
           ? s.supplementGroups
-          : [...(s.supplementGroups ?? ALL_SUP_GROUPS), sp.group],
+          : [...(s.supplementGroups ?? DEFAULT_SUP_GROUPS), sp.group],
         clipping: anchorClipping(s.clipping, sp.center, sp.zh, spanMm),
         focusRequest: (s.focusRequest ?? 0) + 1,
       }));
@@ -623,7 +625,7 @@ export default function Home() {
 
   const toggleSupGroup = (g: SupplementGroup) => {
     setState(s => {
-      const prev = s.supplementGroups ?? ALL_SUP_GROUPS;
+      const prev = s.supplementGroups ?? DEFAULT_SUP_GROUPS;
       const next = prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g];
       return {...s, supplementGroups: next};
     });
@@ -1073,7 +1075,7 @@ export default function Home() {
             <div className="sup-section-title">Z-Anatomy 缺失实体补充包（{landmarksData?.supplements.length ?? 231} 个 3D 实体）</div>
             <div className="sup-toggles">
               {ALL_SUP_GROUPS.map(g => {
-                const on = (state.supplementGroups ?? ALL_SUP_GROUPS).includes(g);
+                const on = (state.supplementGroups ?? DEFAULT_SUP_GROUPS).includes(g);
                 const meta = SUPPLEMENT_GROUP_META[g];
                 const cnt = landmarksData?.supplements.filter(s => s.group === g).length ?? 0;
                 return (
@@ -1416,7 +1418,7 @@ export default function Home() {
           >
             <ComboboxInput
               autoFocus
-              placeholder="搜 咽隐窝、腹股沟管、海氏三角、咬肌、颞浅动脉、上矢状窦、TA2:2505…"
+              placeholder="搜 咽隐窝、腹股沟管、海氏三角、面神经、腮腺、距腓前韧带、腋窝淋巴结、大网膜…"
               aria-label="三语搜索解剖结构与地标"
               showTrigger={false}
             />

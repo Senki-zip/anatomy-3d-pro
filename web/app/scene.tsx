@@ -443,41 +443,45 @@ export default function AnatomyScene({
 
     // Load supplemental Z-Anatomy GLB asynchronously (shared calibrated BodyParts3D coordinate space for both Male & Female!)
     const gltfLoader = new GLTFLoader();
-    gltfLoader.load(
-      resolveModelAssetUrl('/models/supplemental-zanatomy.glb'),
-      gltf => {
-        if (disposed) return;
-        const supList = lmDataRef.current?.supplements ?? [];
-        const byId = new Map(supList.map(s => [s.id, s]));
-        gltf.scene.traverse(obj => {
-          if (!(obj instanceof T.Mesh)) return;
-          const cleanName = obj.name.replace(/\.00\d+$/, '');
-          const meta = byId.get(obj.name) ?? byId.get(cleanName);
-          const hex = meta?.color ?? '#d88a8f';
-          const baseColor = new T.Color(hex);
-          const mat = new T.MeshPhysicalMaterial({
-            color: baseColor.clone(),
-            roughness: 0.34,
-            metalness: 0.04,
-            clearcoat: 0.38,
-            clearcoatRoughness: 0.22,
-            side: T.DoubleSide,
-            clippingPlanes: activeClipPlanes,
+    const loadSupGlb = (relPath: string) => {
+      gltfLoader.load(
+        resolveModelAssetUrl(relPath),
+        gltf => {
+          if (disposed) return;
+          const supList = lmDataRef.current?.supplements ?? [];
+          const byId = new Map(supList.map(s => [s.id, s]));
+          gltf.scene.traverse(obj => {
+            if (!(obj instanceof T.Mesh)) return;
+            const cleanName = obj.name.replace(/\.00\d+$/, '');
+            const meta = byId.get(obj.name) ?? byId.get(cleanName);
+            const hex = meta?.color ?? '#d88a8f';
+            const baseColor = new T.Color(hex);
+            const mat = new T.MeshPhysicalMaterial({
+              color: baseColor.clone(),
+              roughness: 0.34,
+              metalness: 0.04,
+              clearcoat: 0.38,
+              clearcoatRoughness: 0.22,
+              side: T.DoubleSide,
+              clippingPlanes: activeClipPlanes,
+            });
+            obj.material = mat;
+            obj.userData.supId = meta?.id ?? cleanName;
+            materials.push(mat);
+            supMeshes.set(obj.userData.supId, {mesh: obj, baseColor, mat});
           });
-          obj.material = mat;
-          obj.userData.supId = meta?.id ?? cleanName;
-          materials.push(mat);
-          supMeshes.set(obj.userData.supId, {mesh: obj, baseColor, mat});
-        });
-        supGroup.add(gltf.scene);
-        lastSupKey = '';
-        dirty = true;
-      },
-      undefined,
-      () => {
-        // Supplemental GLB optional
-      },
-    );
+          supGroup.add(gltf.scene);
+          lastSupKey = '';
+          dirty = true;
+        },
+        undefined,
+        () => {
+          // Supplemental GLB optional
+        },
+      );
+    };
+    loadSupGlb('/models/supplemental-zanatomy.glb');
+    loadSupGlb('/models/supplemental-extra.glb');
 
     let loaded = 0;
     const loadChunk = async (ci: number) => {
@@ -931,7 +935,7 @@ export default function AnatomyScene({
       }
 
       // Sync supplemental Z-Anatomy meshes with BOTH supplementGroups AND left-panel system visibility / ghost state!
-      const supGroups = s.supplementGroups ?? ['pharynx', 'head_muscle', 'head_artery', 'head_vein', 'inguinal_abdomen', 'peripheral_nerve', 'ligament'];
+      const supGroups = s.supplementGroups ?? ['pharynx', 'head_muscle', 'head_artery', 'head_vein', 'inguinal_abdomen', 'cranial_nerve', 'lymph_nodes', 'joint_ligament', 'viscera_gland', 'peripheral_nerve', 'ligament'];
       const supKey = `${supGroups.join(',')}|${s.visible.join(',')}|${(s.ghostSystems ?? []).join(',')}|${!!s.xrayOthers}|${s.selected.length > 0}|${s.selectedLandmarkId ?? ''}|${s.selectedSupplementId ?? ''}|${(s.hiddenParts ?? []).join(',')}|${s.isolate}|${amount > 0.05}|${supMeshes.size}`;
       if (supKey !== lastSupKey && lmDataRef.current) {
         const hiddenSet = new Set(s.hiddenParts ?? []);

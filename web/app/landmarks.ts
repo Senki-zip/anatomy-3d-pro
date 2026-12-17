@@ -3,7 +3,7 @@ import type {ClippingState, MedicalKB} from './medical-kb';
 import {searchTrilingualConcepts} from './medical-kb';
 
 export type LandmarkCategory = 'recess' | 'foramen' | 'triangle' | 'bony' | 'custom';
-export type SupplementGroup = 'pharynx' | 'head_muscle' | 'head_artery' | 'head_vein' | 'inguinal_abdomen' | 'peripheral_nerve' | 'ligament';
+export type SupplementGroup = 'pharynx' | 'head_muscle' | 'head_artery' | 'head_vein' | 'inguinal_abdomen' | 'cranial_nerve' | 'lymph_nodes' | 'joint_ligament' | 'viscera_gland' | 'fascia_bursa' | 'peripheral_nerve' | 'ligament';
 
 export interface LandmarkMedicalInfo {
   location: string;
@@ -74,8 +74,13 @@ export const SUPPLEMENT_GROUP_META: Record<SupplementGroup, {label: string; colo
   head_artery:      {label: '头面部颅外与脑膜动脉', color: '#cf484c'},
   head_vein:        {label: '头部静脉与硬脑膜静脉窦', color: '#4a76b0'},
   inguinal_abdomen: {label: '腹股沟区与前外侧腹壁', color: '#d4ccb6'},
+  cranial_nerve:    {label: '12 对脑神经与神经丛', color: '#ebd057'},
+  lymph_nodes:      {label: '全身淋巴结体系', color: '#79b87a'},
+  joint_ligament:   {label: '大关节与脊柱核心韧带', color: '#9dc7bd'},
+  viscera_gland:    {label: '涎腺、甲状旁腺与中/内耳', color: '#cfa678'},
   peripheral_nerve: {label: '四肢周围神经', color: '#e6c24a'},
-  ligament:         {label: '膝关节韧带与半月板', color: '#9dc7bd'},
+  ligament:         {label: '膝关节交叉韧带与半月板', color: '#9dc7bd'},
+  fascia_bursa:     {label: '网膜、胸膜、筋膜与滑囊', color: '#d0cab8'},
 };
 
 const CUSTOM_STORAGE_KEY = 'anatomy-pro-custom-landmarks-v1';
