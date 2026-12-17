@@ -226,3 +226,13 @@ h1 .edition{font-family:inherit;font-weight:500;font-size:10px;letter-spacing:.0
 .clip-origin-info span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .clip-origin-btn{font-size:11px;padding:2px 7px;border-radius:4px;border:1px solid #18253620;background:#ffffffcc;flex-shrink:0}
 .clip-readout{min-width:52px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* === Male / Female Dual-Body Switcher === */
+.identity-title-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.sex-switch{pointer-events:auto;display:inline-flex;padding:3px;border-radius:999px;gap:2px}
+.sex-switch button{font-size:12.5px;font-weight:500;padding:5px 13px;border-radius:999px;color:#515f6d;transition:background .15s,color .15s}
+.sex-switch button.active{background:#263b48;color:#ffffff}
+@media(max-width:767px){
+ .identity-title-row{gap:8px}
+ .sex-switch button{font-size:11.5px;padding:4px 10px}
+}

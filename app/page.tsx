@@ -36,12 +36,14 @@ import {Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, Co
 import AnatomyScene from './scene';
 import {
   DEFAULT_VISIBLE,
+  DEFAULT_VISIBLE_FEMALE,
   SYSTEMS,
   EXPLANATIONS,
   explanation,
   type Atlas,
   type Concept,
   type SceneState,
+  type Sex,
   type SystemId,
   type View,
 } from './anatomy';
@@ -105,6 +107,7 @@ const CLIP_AXES: {key: ClipKey; label: string; sub: string}[] = [
 
 export default function Home() {
   const detailTitle = useRef<HTMLHeadingElement>(null);
+  const [sex, setSex] = useState<Sex>('male');
   const [atlas, setAtlas] = useState<Atlas | null>(null);
   const [kb, setKb] = useState<MedicalKB | null>(null);
   const [landmarksData, setLandmarksData] = useState<LandmarksDataset | null>(null);
@@ -133,16 +136,24 @@ export default function Home() {
 
   useEffect(() => {
     const abort = new AbortController();
+    const isFemale = sex === 'female';
     setProgress(0);
     setError('');
     setAtlas(null);
+    setKb(null);
+    setLandmarksData(null);
     setChosen(null);
     setChosenLandmark(null);
     setChosenSupplement(null);
+    setAutoClippedNotice(false);
     setDetails(false);
-    setState({...initial, visible: DEFAULT_VISIBLE});
+    setPanel(null);
+    setExpandedSystem(null);
+    setActiveRelMode('none');
+    setState({...initial, visible: isFemale ? DEFAULT_VISIBLE_FEMALE : DEFAULT_VISIBLE});
 
-    fetch(`${import.meta.env.BASE_URL}models/atlas.json`, {signal: abort.signal})
+    const base = import.meta.env.BASE_URL;
+    fetch(`${base}models/${isFemale ? 'atlas-female.json' : 'atlas.json'}`, {signal: abort.signal})
       .then(r => {
         if (!r.ok) throw new Error('无法加载解剖结构目录。');
         return r.json();
@@ -152,14 +163,14 @@ export default function Home() {
         if (e.name !== 'AbortError') setError(e.message);
       });
 
-    fetch(`${import.meta.env.BASE_URL}models/medical-kb.json`, {signal: abort.signal})
+    fetch(`${base}models/${isFemale ? 'medical-kb-female.json' : 'medical-kb.json'}`, {signal: abort.signal})
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
         if (data) setKb(data as MedicalKB);
       })
       .catch(() => {});
 
-    fetch(`${import.meta.env.BASE_URL}models/landmarks.json`, {signal: abort.signal})
+    fetch(`${base}models/${isFemale ? 'landmarks-female.json' : 'landmarks.json'}`, {signal: abort.signal})
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
         if (data) setLandmarksData(data as LandmarksDataset);
@@ -167,7 +178,7 @@ export default function Home() {
       .catch(() => {});
 
     return () => abort.abort();
-  }, []);
+  }, [sex]);
 
   const undoPeel = useCallback(() => {
     setState(s => {
@@ -661,7 +672,7 @@ export default function Home() {
   };
 
   const reset = () => {
-    setState(s => ({...initial, visible: DEFAULT_VISIBLE, reset: s.reset + 1}));
+    setState(s => ({...initial, visible: sex === 'female' ? DEFAULT_VISIBLE_FEMALE : DEFAULT_VISIBLE, reset: s.reset + 1}));
     setChosen(null);
     setChosenLandmark(null);
     setChosenSupplement(null);
@@ -707,12 +718,35 @@ export default function Home() {
         <div className="eyebrow">
           <span className="status-dot" /> 精密三维人体解剖工作台
         </div>
-        <h1>
-          人体图谱<Badge variant="outline" className="edition">PRO · TA2</Badge>
-        </h1>
+        <div className="identity-title-row">
+          <h1>
+            人体图谱<Badge variant="outline" className="edition">PRO · TA2</Badge>
+          </h1>
+          <div className="sex-switch glass" role="radiogroup" aria-label="选择人体性别模型">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sex === 'male'}
+              className={sex === 'male' ? 'active' : ''}
+              onClick={() => setSex('male')}
+            >
+              男性
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sex === 'female'}
+              className={sex === 'female' ? 'active' : ''}
+              onClick={() => setSex('female')}
+            >
+              女性
+            </button>
+          </div>
+        </div>
         <div className="identity-meta">
-          {((atlas?.parts.length ?? 2234) + (landmarksData?.stats.supplementalMeshes ?? 31)).toLocaleString()} 实体网格 <span>·</span>{' '}
-          {allLandmarks.length.toLocaleString()} 解剖地标与隐窝
+          {sex === 'female' ? '成年女性 · HuBMAP v1.10' : '成年男性 · BodyParts3D + Z-Anatomy'} <span>·</span>{' '}
+          {((atlas?.parts.length ?? 0) + (landmarksData?.stats.supplementalMeshes ?? 0)).toLocaleString()} 实体 <span>·</span>{' '}
+          {allLandmarks.length.toLocaleString()} 地标
         </div>
       </header>
 
@@ -876,31 +910,15 @@ export default function Home() {
         <div className="layer-presets">
           <Button
             variant="ghost"
-            aria-pressed={activeSystems.every(x => state.visible.includes(x.id))}
-            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: activeSystems.map(x => x.id)}))}
+            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: sex === 'female' ? DEFAULT_VISIBLE_FEMALE : DEFAULT_VISIBLE}))}
           >
             全身
           </Button>
           <Button
             variant="ghost"
-            aria-pressed={state.visible.length === 1 && state.visible[0] === 'skeletal'}
-            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: ['skeletal']}))}
+            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: sex === 'female' ? ['skeletal', 'borrowed'] : ['skeletal']}))}
           >
             骨骼
-          </Button>
-          <Button
-            variant="ghost"
-            aria-pressed={state.visible.length === 3 && ['skeletal', 'muscular', 'connective'].every(id => state.visible.includes(id as SystemId))}
-            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: ['skeletal', 'muscular', 'connective']}))}
-          >
-            肌骨
-          </Button>
-          <Button
-            variant="ghost"
-            aria-pressed={state.visible.length === 4 && ['cardiac', 'arterial', 'venous', 'nervous'].every(id => state.visible.includes(id as SystemId))}
-            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: ['cardiac', 'arterial', 'venous', 'nervous']}))}
-          >
-            脉管神经
           </Button>
           <Button
             variant="ghost"
@@ -910,12 +928,57 @@ export default function Home() {
                 selected: [],
                 isolate: false,
                 ghostSystems: [],
-                visible: ['cardiac', 'respiratory', 'digestive', 'urinary', 'endocrine', 'reproductive'],
+                visible: sex === 'female' ? ['skeletal', 'borrowed', 'muscular', 'donor-muscle', 'connective'] : ['skeletal', 'muscular', 'connective'],
               }))
             }
           >
-            内脏
+            肌骨
           </Button>
+          <Button
+            variant="ghost"
+            onClick={() =>
+              setState(s => ({
+                ...s,
+                selected: [],
+                isolate: false,
+                ghostSystems: [],
+                visible: sex === 'female' ? ['cardiac', 'arterial', 'venous', 'nervous', 'brain'] : ['cardiac', 'arterial', 'venous', 'nervous'],
+              }))
+            }
+          >
+            脉管神经
+          </Button>
+          {sex === 'female' ? (
+            <Button
+              variant="ghost"
+              onClick={() =>
+                setState(s => ({
+                  ...s,
+                  selected: [],
+                  isolate: false,
+                  ghostSystems: [],
+                  visible: ['reproductive', 'urinary', 'skeletal', 'borrowed'],
+                }))
+              }
+            >
+              盆腔生殖
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              onClick={() =>
+                setState(s => ({
+                  ...s,
+                  selected: [],
+                  isolate: false,
+                  ghostSystems: [],
+                  visible: ['cardiac', 'respiratory', 'digestive', 'urinary', 'endocrine', 'reproductive'],
+                }))
+              }
+            >
+              内脏
+            </Button>
+          )}
         </div>
 
         <div className="system-list">
@@ -1013,8 +1076,8 @@ export default function Home() {
             </Button>
           </div>
 
-          {/* Supplemental Z-Anatomy Entity Packs */}
-          <div className="sup-section">
+          {/* Supplemental Z-Anatomy Entity Packs (male reference only) */}
+          {sex === 'male' && <div className="sup-section">
             <div className="sup-section-title">Z-Anatomy 缺失实体补充包（31 个 3D 实体）</div>
             <div className="sup-toggles">
               {ALL_SUP_GROUPS.map(g => {
@@ -1032,7 +1095,7 @@ export default function Home() {
                 );
               })}
             </div>
-          </div>
+          </div>}
 
           {/* 3D Pin Display Toggle & Pin Calibrator */}
           <div className="lm-toolbar">
@@ -1312,7 +1375,7 @@ export default function Home() {
           >
             <ComboboxInput
               autoFocus
-              placeholder="搜 咽隐窝、梨状隐窝、鼻咽、正中神经、前交叉韧带、femur、TA2:2873…"
+              placeholder={sex === 'female' ? "搜 直肠子宫陷凹、子宫、卵巢、输卵管、胎盘、海马、咽隐窝…" : "搜 咽隐窝、梨状隐窝、鼻咽、正中神经、前交叉韧带、femur、TA2:2873…"}
               aria-label="三语搜索解剖结构与地标"
               showTrigger={false}
             />
@@ -1438,7 +1501,7 @@ export default function Home() {
                     ? '解剖结构总览'
                     : state.explode > 0.05
                       ? '分离显示的结构'
-                      : '成年男性 · 精密三维解剖'}
+                      : sex === 'female' ? '成年女性 · 精密三维解剖' : '成年男性 · 精密三维解剖'}
         </span>
         <span className="caption-line" />
       </div>
@@ -1950,7 +2013,7 @@ export default function Home() {
             </p>
             <h3>开源数据与署名致谢</h3>
             <p>
-              • <strong>BodyParts3D 4.0</strong>，© DBCLS，CC BY-SA 2.1 JP / CC BY 4.0。
+              • <strong>BodyParts3D 4.0（男性）</strong>，© DBCLS，CC BY-SA 2.1 JP / CC BY 4.0。<br />• <strong>Human Reference Atlas (HuBMAP) Adult Female v1.10（女性）</strong> + Visible Human Female，CC BY 4.0（参考 <strong>slorksmo/Human-Atlas</strong>，MIT）。
               <br />• <strong>Z-Anatomy (Startup.blend & TA2.csv)</strong>，CC BY-SA 4.0。
               <br />• 基础 Web 框架源自 <strong>ashemag/human-atlas</strong> 与 <strong>lll888666/human-atlas-chinese</strong>（MIT）。
             </p>
