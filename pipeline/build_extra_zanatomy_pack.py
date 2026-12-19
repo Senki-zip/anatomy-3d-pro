@@ -346,6 +346,34 @@ CURATED_EXTRA_SPECS = [
          "位于臀大肌/髂胫束与股骨大转子外侧面之间，大转子疼痛综合征（GTPS）常见病变滑囊。"),
     *_lr("Common flexor tendon sheath", "腕屈肌总腱鞘（尺侧囊）", "common flexor tendon sheath", "fascia_bursa", "connective", "upper_limb", "#a6cbd4",
          "包绕腕管内 8 条指浅/深屈肌腱的滑膜囊，向远端延续至小指屈肌腱鞘。"),
+
+    # =========================================================================
+    # 5. FINE PHARYNX, LARYNX, TONGUE & NASAL CAVITY ENT ADDITIONS
+    # =========================================================================
+    *_lr("Quadrangular membrane", "方形膜（喉前庭弹性膜）", "quadrangular membrane", "pharynx", "connective", "larynx_pharynx", "#c9b8d4",
+         "位于喉前庭两侧黏膜深面的弹性纤维膜：前连会厌软骨外缘，后连杓状与小角软骨；游离上缘形成杓会厌襞，游离下缘增厚形成前庭韧带（室襞/假声带支架）！"),
+    *_lr("Cricopharyngeal ligament", "环咽韧带", "cricopharyngeal ligament", "pharynx", "connective", "larynx_pharynx", "#b8d2cb",
+         "连于环状软骨板背面与食管纵肌上端之间的中线韧带，固定喉咽与食管上端过渡区。"),
+    ("Tongue", "舌体（舌背与舌根黏膜）", "Tongue", "pharynx", "digestive", "head", "#cf7b84",
+     "位于口腔底与口咽前壁的肌性黏膜器官：前 2/3 为舌体（三叉神经舌神经司一般感觉、鼓索司味觉），后 1/3 为舌根（舌咽神经支配，含舌扁桃体，向后隔会厌谷紧邻会厌）！"),
+    ("Mucosa of nasal cavity", "鼻腔黏膜（鼻道与后鼻孔）", "Mucosa of nasal cavity", "pharynx", "respiratory", "head", "#d68c94",
+     "衬于鼻腔壁与上中下鼻甲表面的呼吸区/嗅区黏膜，向后经后鼻孔直接延续为鼻咽黏膜；下鼻道外侧壁有鼻泪管开口，中鼻道有额窦/前筛窦/上颌窦开口。"),
+    ("Sinus of sphenoid bone", "蝶窦（鼻旁窦）", "Sphenoid sinus", "pharynx", "respiratory", "head", "#b4ccd9",
+     "位于蝶骨体内的成对含气鼻旁窦，向下紧贴鼻咽顶壁（腺样体与咽隐窝上方），上方紧邻垂体窝与视交叉，两侧紧贴海绵窦与颈内动脉（经鼻蝶入路垂体手术通道）！"),
+    ("Sinus of frontal bone", "额窦（鼻旁窦）", "Frontal sinus", "pharynx", "respiratory", "head", "#b4ccd9",
+     "位于眉弓深面额骨鳞部内的含气鼻旁窦，经额隐窝/鼻额管开口于中鼻道。"),
+    *_lr("Superior thyroid vein", "甲状腺上静脉", "superior thyroid vein", "head_vein", "venous", "larynx_pharynx", "#4c79b3",
+         "与甲状腺上动脉伴行，引流甲状腺上极与喉部静脉血直接注入颈内静脉。"),
+    *_lr("Anterior jugular vein", "颈前静脉", "anterior jugular vein", "head_vein", "venous", "larynx_pharynx", "#5482bc",
+         "起自颏下区沿颈前正中线两侧浅面下行，于胸骨上间隙内借颈静脉弓与对侧交通（低位气管切开术需注意避开出血）。"),
+    ("Posterior septal branches of sphenopalatine artery.l", "左蝶腭动脉鼻后中隔支", "Left posterior septal branches of sphenopalatine artery", "head_artery", "arterial", "head", "#cf484c",
+     "经蝶腭孔入鼻腔跨越蝶窦前壁走行于鼻中隔后部，向前下参与 Kiesselbach 丛；是顽固性后鼻出血电凝/结扎止血的核心责任动脉！"),
+    ("Posterior septal branches of sphenopalatine artery.r", "右蝶腭动脉鼻后中隔支", "Right posterior septal branches of sphenopalatine artery", "head_artery", "arterial", "head", "#cf484c",
+     "经蝶腭孔入鼻腔跨越蝶窦前壁走行于鼻中隔后部，向前下参与 Kiesselbach 丛；是顽固性后鼻出血电凝/结扎止血的核心责任动脉！"),
+    ("Posterior lateral nasal branches of sphenopalatine artery..l", "左蝶腭动脉鼻后外侧支", "Left posterior lateral nasal branches of sphenopalatine artery", "head_artery", "arterial", "head", "#cf484c",
+     "分布于鼻腔外侧壁与中、下鼻甲黏膜的主要供血动脉，鼻内镜下蝶腭动脉结扎术靶血管。"),
+    ("Posterior lateral nasal branches of sphenopalatine artery..r", "右蝶腭动脉鼻后外侧支", "Right posterior lateral nasal branches of sphenopalatine artery", "head_artery", "arterial", "head", "#cf484c",
+     "分布于鼻腔外侧壁与中、下鼻甲黏膜的主要供血动脉，鼻内镜下蝶腭动脉结扎术靶血管。"),
 ]
 
 
@@ -536,6 +564,12 @@ def main():
         ("Tibia.l", "left tibia"), ("Tibia.r", "right tibia"),
         ("Sphenoid bone", "sphenoid bone"), ("Sacrum", "sacrum"),
         ("Clavicle.l", "left clavicle"), ("Clavicle.r", "right clavicle"),
+    ], sym_x=True)
+    affines["larynx_pharynx"] = fit_region_affine([
+        ("Thyroid cartilage", "thyroid cartilage"),
+        ("Cricoid cartilage", "cricoid cartilage"),
+        ("Hyoid bone", "hyoid bone"),
+        ("Epiglottis", "epiglottis"),
     ], sym_x=True)
     affines["head"] = fit_region_affine([
         ("Frontal bone", "frontal bone"), ("Mandible", "mandible"),

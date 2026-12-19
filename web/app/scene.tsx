@@ -1,3 +1,4 @@
+import {isPharynxLarynxPart} from './anatomy';
 import {useEffect, useRef} from 'react';
 import * as T from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
@@ -936,7 +937,7 @@ export default function AnatomyScene({
 
       // Sync supplemental Z-Anatomy meshes with BOTH supplementGroups AND left-panel system visibility / ghost state!
       const supGroups = s.supplementGroups ?? ['pharynx', 'head_muscle', 'head_artery', 'head_vein', 'inguinal_abdomen', 'cranial_nerve', 'lymph_nodes', 'joint_ligament', 'viscera_gland', 'peripheral_nerve', 'ligament'];
-      const supKey = `${supGroups.join(',')}|${s.visible.join(',')}|${(s.ghostSystems ?? []).join(',')}|${!!s.xrayOthers}|${s.selected.length > 0}|${s.selectedLandmarkId ?? ''}|${s.selectedSupplementId ?? ''}|${(s.hiddenParts ?? []).join(',')}|${s.isolate}|${amount > 0.05}|${supMeshes.size}`;
+      const supKey = `${supGroups.join(',')}|${s.visible.join(',')}|${(s.ghostSystems ?? []).join(',')}|${!!s.xrayOthers}|${s.selected.length > 0}|${s.selectedLandmarkId ?? ''}|${s.selectedSupplementId ?? ''}|${(s.hiddenParts ?? []).join(',')}|${s.isolate}|${s.regionFocus ?? ''}|${amount > 0.05}|${supMeshes.size}`;
       if (supKey !== lastSupKey && lmDataRef.current) {
         const hiddenSet = new Set(s.hiddenParts ?? []);
         const visSet = new Set(s.visible);
@@ -974,10 +975,16 @@ export default function AnatomyScene({
           if (meta?.color) baseColor.set(meta.color);
           const isSel = s.selectedSupplementId === supId;
           const sysOn = metaSystemVisible(meta);
+          const inRegionSup =
+            !s.regionFocus ||
+            (s.regionFocus === 'pharynx_larynx' &&
+              !!meta &&
+              (meta.group === 'pharynx' ||
+                /(咽|喉|甲状旁腺|甲状腺|舌咽|迷走|舌下|腭|蝶腭|气管旁|颈前静脉)/.test(meta.zh)));
           const allowed =
             !hiddenSet.has(supId) &&
             amount <= 0.05 &&
-            (isSel || (!s.isolate && sysOn && (!meta || groupSet.has(meta.group))));
+            (isSel || (!s.isolate && inRegionSup && sysOn && (!meta || groupSet.has(meta.group))));
           mesh.visible = allowed;
           const isGhosted = !isSel && (metaSystemGhosted(meta) || (!!s.xrayOthers && hasOtherSelection));
           mat.transparent = isGhosted;
@@ -1032,7 +1039,8 @@ export default function AnatomyScene({
         lastState?.xrayOthers !== s.xrayOthers ||
         lastState?.relatedBones !== s.relatedBones ||
         lastState?.relatedArteries !== s.relatedArteries ||
-        lastState?.relatedNerves !== s.relatedNerves;
+        lastState?.relatedNerves !== s.relatedNerves ||
+        lastState?.regionFocus !== s.regionFocus;
 
       const moving = Math.abs(amount - s.explode) > 0.0001;
       if (moving) {
@@ -1100,7 +1108,8 @@ export default function AnatomyScene({
 
           let visMode = 0;
           if (!isPeeled) {
-            const baseVisible = s.isolate ? isHighlighted : visible.has(p.system) || isHighlighted;
+            const inRegion = !s.regionFocus || (s.regionFocus === 'pharynx_larynx' && isPharynxLarynxPart(p));
+            const baseVisible = s.isolate ? isHighlighted : (inRegion && visible.has(p.system)) || isHighlighted;
             if (baseVisible) {
               const ghosted = !isHighlighted && (ghostSys.has(p.system) || (!!s.xrayOthers && hasAnyHighlight));
               visMode = ghosted ? 2 : 1;
@@ -1158,6 +1167,8 @@ export default function AnatomyScene({
           ];
           if (targetsToFrame.length > 0 && !s.isolate) {
             focusBox(targetsToFrame);
+          } else if (s.regionFocus === 'pharynx_larynx' && !s.isolate) {
+            focusPoint([0, 1.516, 0.006], 0.058, s.clipping);
           }
         }
       }

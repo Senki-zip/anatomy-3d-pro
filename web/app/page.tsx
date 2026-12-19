@@ -921,13 +921,13 @@ export default function Home() {
         <div className="layer-presets">
           <Button
             variant="ghost"
-            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: sex === 'female' ? DEFAULT_VISIBLE_FEMALE : DEFAULT_VISIBLE}))}
+            onClick={() => setState(s => ({...s, selected: [], isolate: false, regionFocus: null, ghostSystems: [], visible: sex === 'female' ? DEFAULT_VISIBLE_FEMALE : DEFAULT_VISIBLE, reset: s.reset + 1}))}
           >
             全身
           </Button>
           <Button
             variant="ghost"
-            onClick={() => setState(s => ({...s, selected: [], isolate: false, ghostSystems: [], visible: ['skeletal']}))}
+            onClick={() => setState(s => ({...s, selected: [], isolate: false, regionFocus: null, ghostSystems: [], visible: ['skeletal']}))}
           >
             骨骼
           </Button>
@@ -939,6 +939,7 @@ export default function Home() {
                 selected: [],
                 isolate: false,
                 ghostSystems: [],
+                regionFocus: null,
                 visible: ['skeletal', 'muscular', 'connective'],
               }))
             }
@@ -953,6 +954,7 @@ export default function Home() {
                 selected: [],
                 isolate: false,
                 ghostSystems: [],
+                regionFocus: null,
                 visible: ['cardiac', 'arterial', 'venous', 'nervous'],
               }))
             }
@@ -966,12 +968,35 @@ export default function Home() {
                 ...s,
                 selected: [],
                 isolate: false,
+                regionFocus: null,
                 ghostSystems: [],
                 visible: ['cardiac', 'respiratory', 'digestive', 'urinary', 'endocrine'],
               }))
             }
           >
             内脏
+          </Button>
+          <Button
+            variant="ghost"
+            className={state.regionFocus === 'pharynx_larynx' ? 'preset-active' : ''}
+            onClick={() =>
+              setState(s => ({
+                ...s,
+                explode: 0,
+                selected: [],
+                selectedLandmarkId: null,
+                selectedSupplementId: null,
+                isolate: false,
+                regionFocus: 'pharynx_larynx',
+                ghostSystems: [],
+                visible: ['skeletal', 'muscular', 'connective', 'respiratory', 'digestive', 'endocrine', 'arterial', 'venous', 'nervous', 'lymphatic'],
+                supplementGroups: [...new Set([...(s.supplementGroups ?? DEFAULT_SUP_GROUPS), 'pharynx' as SupplementGroup, 'cranial_nerve' as SupplementGroup, 'viscera_gland' as SupplementGroup])],
+                clipping: anchorClipping(s.clipping, [0, 1.516, 0.006], '咽喉专题中心', 90),
+                focusRequest: (s.focusRequest ?? 0) + 1,
+              }))
+            }
+          >
+            咽喉
           </Button>
         </div>
 
@@ -1418,7 +1443,7 @@ export default function Home() {
           >
             <ComboboxInput
               autoFocus
-              placeholder="搜 咽隐窝、腹股沟管、海氏三角、面神经、腮腺、距腓前韧带、腋窝淋巴结、大网膜…"
+              placeholder="搜 声带、会厌、环甲膜、方形膜、咽隐窝、梨状隐窝、海氏三角、面神经…"
               aria-label="三语搜索解剖结构与地标"
               showTrigger={false}
             />
@@ -1544,7 +1569,7 @@ export default function Home() {
                     ? '解剖结构总览'
                     : state.explode > 0.05
                       ? '分离显示的结构'
-                      : sex === 'female' ? '成年女性 · 精密三维解剖' : '成年男性 · 精密三维解剖'}
+                      : state.regionFocus === 'pharynx_larynx' ? '咽喉精细专题 · 软骨 / 喉内肌 / 声带 / 咽缩肌 / 方形膜' : sex === 'female' ? '成年女性 · 精密三维解剖' : '成年男性 · 精密三维解剖'}
         </span>
         <span className="caption-line" />
       </div>
