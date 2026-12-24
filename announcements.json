@@ -1,9 +1,41 @@
 {
-  "latestId": "2026-12-24-v1.4.0",
+  "latestId": "2026-12-24-domain-notice",
   "updatedAt": "2026-12-24",
   "authorNote": "感谢每一位同学、医学生和同行的支持、转发与宝贵反馈！目前「AI 3D 解剖助教」的免费额度由作者自筹阿里云学生抵扣金维持，诚邀热心同学加入运营志愿者行列，或协助提供高校学生额度支持项目长期免费运行。祝大家学业顺利、逢考必过！",
   "contact": "senki@dotmail.com",
   "items": [
+    {
+      "id": "2026-12-24-domain-notice",
+      "date": "2026-12-24",
+      "tag": "紧急通知",
+      "pinned": true,
+      "title": "主站域名访问异常说明（正在紧急解决中）",
+      "summary": "当前主站默认域名（anatomy-3d-pro.pages.dev）在部分网络环境下出现解析污染/无法打开的情况，我们正在紧急解决中（预计迁移至独立域名）。请暂时无法进入的新老用户耐心等待，感谢大家的理解与支持！",
+      "highlights": [
+        {
+          "label": "备用网页入口（推荐）",
+          "detail": "如主站打不开，可先访问 GitHub Pages 备用站（已同步更新至最新 v1.4.0）：https://senki-zip.github.io/anatomy-3d-pro/"
+        },
+        {
+          "label": "全离线客户端",
+          "detail": "也可直接下载 v1.4.0 离线安装包（Android / Windows / macOS），无需网络即可完整使用三维图谱。"
+        },
+        {
+          "label": "处理进度",
+          "detail": "正在推进独立域名配置，切换完成后将第一时间在本公告栏与相关渠道同步。"
+        }
+      ],
+      "links": [
+        {
+          "label": "打开 GitHub 备用站（v1.4.0）",
+          "url": "https://senki-zip.github.io/anatomy-3d-pro/"
+        },
+        {
+          "label": "下载 v1.4.0 离线安装包",
+          "url": "https://github.com/Senki-zip/anatomy-3d-pro/releases/tag/v1.4.0"
+        }
+      ]
+    },
     {
       "id": "2026-12-24-v1.4.0",
       "date": "2026-12-24",
