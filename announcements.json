@@ -1,34 +1,34 @@
 {
-  "latestId": "2026-12-24-ai-and-backup-notice",
+  "latestId": "2026-12-24-domestic-site",
   "updatedAt": "2026-12-24",
   "authorNote": "感谢每一位同学、医学生和同行的支持、转发与宝贵反馈！目前「AI 3D 解剖助教」服务暂不可用（正在切换独立域名与接入新额度），三维图谱全部核心功能正常免费开放。祝大家学业顺利、逢考必过！",
   "contact": "senki@dotmail.com",
   "items": [
     {
-      "id": "2026-12-24-ai-and-backup-notice",
+      "id": "2026-12-24-domestic-site",
       "date": "2026-12-24",
       "tag": "重要通知",
       "pinned": true,
-      "title": "推荐访问 GitHub 站（v1.4.0）· AI 助教服务暂不可用",
-      "summary": "由于当前 pages.dev 主站域名在部分网络下无法访问，建议大家优先使用下方推荐站点访问完整三维图谱；同时受域名切换与额度接入影响，AI 3D 解剖助教服务暂不可用，恢复后将第一时间在本公告栏同步。",
+      "title": "推荐访问国内站（anatomy.cfopkit.com）· AI 服务暂不可用",
+      "summary": "推荐大家优先使用国内新站点 https://anatomy.cfopkit.com/ 访问人体图谱 PRO（v1.4.0）；当前 AI 3D 解剖助教服务暂不可用，三维图谱全部核心功能均正常免费开放。",
       "highlights": [
         {
-          "label": "当前推荐访问站点",
-          "detail": "请优先使用 GitHub Pages 站点（已同步最新 v1.4.0）：https://senki-zip.github.io/anatomy-3d-pro/"
+          "label": "推荐国内站点",
+          "detail": "请优先收藏并访问国内站点：https://anatomy.cfopkit.com/"
         },
         {
           "label": "AI 服务暂不可用说明",
-          "detail": "因域名迁移及新模型额度接入中，AI 3D 解剖助教暂时无法调用；三维图谱的浏览、三语检索、分层、剖切、剥离与关节运动等功能均不受影响。"
+          "detail": "目前 AI 3D 解剖助教服务暂不可用（正在切换域名与接入新额度）；浏览、三语检索、分层、剖切、剥离与关节运动等功能均不受影响。"
         },
         {
-          "label": "新域名进度",
-          "detail": "新独立域名 anatomy.cfopkit.com 已完成我方配置，待 DNS 解析生效后将正式启用。"
+          "label": "备用访问与离线版",
+          "detail": "如需备用入口可访问 GitHub Pages（https://senki-zip.github.io/anatomy-3d-pro/），或下载 v1.4.0 离线客户端。"
         }
       ],
       "links": [
         {
-          "label": "打开推荐站点（GitHub Pages · v1.4.0）",
-          "url": "https://senki-zip.github.io/anatomy-3d-pro/"
+          "label": "打开国内推荐站（anatomy.cfopkit.com）",
+          "url": "https://anatomy.cfopkit.com/"
         },
         {
           "label": "下载 v1.4.0 离线安装包",
